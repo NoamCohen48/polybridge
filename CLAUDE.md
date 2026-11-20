@@ -1,0 +1,28 @@
+# PolyBridge
+
+Write Terraform/OpenTofu providers in any language: a generic Go shim (`cmd/`, `internal/`) talks gRPC
+(`protocol/polybridge/v1/provider.proto`) to the provider implementation, which runs as a child process.
+
+## Working rules
+
+- **Not in production. Breaking changes are fine.** Change the protocol, shim or SDK APIs freely whenever it
+  improves the design. Don't keep backward compatibility, deprecation shims or migration paths. Ignore
+  `buf breaking`.
+- **`.docs/` is context, not a strict plan.** The product, requirements, design and report docs describe intent
+  and past decisions. They are not rules to follow to the letter. Deviate from them when a better approach shows
+  up, and update the docs (`.docs/report.md` especially) so they reflect what was actually built and why.
+- **Python: uv and ruff.** Use `uv` for environments, dependencies, running and building (`uv run`, `uv add`,
+  `uv sync`, `uv_build` backend), and `ruff` for linting and formatting. No pip, venv, poetry, black or flake8.
+
+## Layout
+
+- `sdk/python`: the Python SDK. `examples/hello-python-sdk` uses it; `examples/hello-python` is the same provider on
+  raw stubs. Both must keep passing the same `scripts/e2e.sh` scenario.
+
+## Commands
+
+- `make gen`: regenerate Go and Python stubs from the `.proto` (needs `buf`, `protoc-gen-go`, `protoc-gen-go-grpc`, `uv`)
+- `make lint test`: buf lint, go vet, gofmt, ruff; Go unit tests and SDK pytest
+- `make e2e`: full lifecycle for every example against real OpenTofu and Terraform (binaries in `.tools/bin` or on PATH).
+  One example: `scripts/e2e.sh tofu hello-python-sdk`
+- `make chaos`: SIGKILL the shim mid-plan and check the child process tree dies

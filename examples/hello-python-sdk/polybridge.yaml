@@ -1,0 +1,10 @@
+apiVersion: polybridge.dev/v1alpha1
+provider:
+  name: hello
+  version: 0.1.0
+runtime:
+  command: ["uv", "run", "--frozen", "--quiet", "provider.py"]
+  env:
+    set:
+      PYTHONUNBUFFERED: "1"
+  startTimeout: 60s

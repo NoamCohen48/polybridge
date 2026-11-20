@@ -1,0 +1,22 @@
+[project]
+name = "hello-provider-sdk"
+version = "0.1.0"
+description = "PolyBridge example: the hello provider written with the polybridge Python SDK."
+requires-python = ">=3.11"
+dependencies = ["polybridge"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+polybridge = { path = "../../sdk/python", editable = true }
+
+[dependency-groups]
+dev = ["ruff>=0.14"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

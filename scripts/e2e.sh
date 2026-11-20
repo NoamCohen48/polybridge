@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # End-to-end M0 check: drives the Python hello provider through a real engine.
 #
-#   scripts/e2e.sh [tofu|terraform]
+#   scripts/e2e.sh [tofu|terraform] [example]
+#
+# example: a directory under examples/ (default hello-python). All examples
+# implement the same hello provider and run the same scenario
+# (examples/hello-python/tf/main.tf).
 #
 # Uses binaries from .tools/bin if present, else from PATH.
 set -euo pipefail
@@ -10,7 +14,9 @@ ENGINE_NAME="${1:-tofu}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ENGINE="$ROOT/.tools/bin/$ENGINE_NAME"
 [[ -x "$ENGINE" ]] || ENGINE="$(command -v "$ENGINE_NAME")"
-EXAMPLE="$ROOT/examples/hello-python"
+EXAMPLE_NAME="${2:-hello-python}"
+EXAMPLE="$ROOT/examples/$EXAMPLE_NAME"
+[[ -f "$EXAMPLE/polybridge.yaml" ]] || { echo "no such example: $EXAMPLE" >&2; exit 1; }
 
 pass=0
 step() { printf '\n\033[1;34m== %s\033[0m\n' "$*"; }
@@ -24,10 +30,10 @@ mkdir -p "$DEV"
 (cd "$ROOT" && go build -o "$DEV/terraform-provider-hello" ./cmd/terraform-provider-polybridge)
 ok "built $DEV/terraform-provider-hello"
 
-WORK="$ROOT/.build/e2e-$ENGINE_NAME"
+WORK="$ROOT/.build/e2e-$ENGINE_NAME-$EXAMPLE_NAME"
 rm -rf "$WORK"
 mkdir -p "$WORK/files"
-cp "$EXAMPLE/tf/main.tf" "$WORK/"
+cp "$ROOT/examples/hello-python/tf/main.tf" "$WORK/"
 FILES="$WORK/files"
 
 cat > "$WORK/cli.tfrc" <<EOF
@@ -203,4 +209,4 @@ if pgrep -f "$EXAMPLE/.venv/bin/python.*provider.py|python3? provider.py" > /dev
 fi
 ok "none left"
 
-printf '\n\033[1;32mM0 e2e passed on %s: %d checks\033[0m\n' "$("$ENGINE" version | head -1)" "$pass"
+printf '\n\033[1;32me2e passed: %s on %s, %d checks\033[0m\n' "$EXAMPLE_NAME" "$("$ENGINE" version | head -1)" "$pass"

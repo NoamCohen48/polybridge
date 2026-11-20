@@ -53,6 +53,9 @@ already work.
 | 11-20 | Hand-written `schema.yaml`? | **Dropped**, because it can drift from code. The code returns its schema through `GetSchema`. That is the single source of truth, in every language |
 | 11-21 | Nested attributes before the SDK? | **Yes.** It changes the protocol's `Schema` message and is the same kind of risk M0 tested. Nested *attributes* only (single/list/set/map); nested *blocks* (legacy syntax) deferred |
 | 11-21 | How to plan nested values | Plan hints become **framework plan modifiers on each attribute**, applied at every depth. The hand-written top-level `ModifyPlan` was removed |
+| 11-21 | Compatibility | **None needed.** Not in production; break any API when it improves things (recorded in `CLAUDE.md`) |
+| 11-21 | Python tooling | **uv + ruff** only, `uv_build` backend |
+| 11-21 | Python SDK shape | Resources are `Model` subclasses whose **annotated fields are the schema**. Lifecycle methods run on the data itself: `self` is the plan in `create`, the state in `read`/`delete`. `T \| None` means optional, plain `T` required, `attr()` overrides. `read` signals gone with `raise NotFound()` (not `return None`, which is too easy to do by accident) |
 | 11-20 | Typed access without SDKs | The SDKs derive schema and types from one declaration. The shim validates every child response against the schema at runtime. A schema→proto export for raw-stub languages is a possible later helper, not core |
 
 ---
@@ -337,3 +340,50 @@ New checks:
 
 **Unit tests:** nested schema shapes and types, framework `ValidateImplementation` on generated schemas, every
 rejection rule with its path, `existsInState`, and the `useState` regression.
+
+
+### 2026-11-21: Python SDK (`sdk/python`, package `polybridge`)
+
+**API:**
+
+```python
+app = Provider("hello", config=Config)
+
+@app.resource("file")
+class File(Resource):
+    path: str = attr(requires_replace=True)
+    extra_files: list[ExtraFile] | None = None      # nested model -> nested attributes
+    id: str = attr(computed=True, use_state_for_unknown=True)
+
+    def create(self, ctx): ...       # self = plan; set computed fields
+    def read(self, ctx): ...         # self = state; raise NotFound() if gone
+    def update(self, prior, ctx): ...
+    def delete(self, ctx): ...
+    @classmethod
+    def import_(cls, id, ctx): ...   # optional -> enables import
+```
+
+- **Types:** `str`, `bool`, `int`, `float` and `Decimal` map to Terraform types, and so do `list[T]`, `set[T]` and
+  `dict[str, T]`. A `Model` field, or a `list`/`set`/`dict` of models, becomes single/list/set/map nested
+  attributes. Unsupported annotations (unions, `Any`, bare `list`, `dict[int, …]`) fail at start-up with the field
+  name.
+- **Unknowns:** computed values arrive as the `Unknown` sentinel. A result that still contains one is an error that
+  names the path (`extras[0].id: is still unknown; set it before returning`).
+- **Numbers:** `int` rejects fractions, big ints travel as strings, `Decimal` stays exact.
+- **Errors:**
+  - `ProviderError(summary, detail, attribute=...)` becomes a diagnostic on that attribute.
+  - `ctx.warn()` adds a warning.
+  - Any other exception becomes an error diagnostic with the type, message and the end of the traceback.
+  - A wrong return type names the attribute (`name: expected a str, got int`).
+- **Context:** attributes set in `@app.configure` (`ctx.client = …`) are shared; diagnostics are per request.
+- **Other:** `async def` handlers work, and `python provider.py --schema` prints the schema as JSON.
+
+**Verification:**
+- 36 pytest tests (schema inference, codec, servicer driven with protocol messages); ruff clean.
+- `examples/hello-python-sdk` reimplements the hello provider with the SDK. It is 155 lines against 260 on raw
+  stubs, and passes the **same 29-check e2e scenario on OpenTofu 1.13.9 and Terraform 1.17.2**, plus the orphan
+  test.
+- A no-change plan takes ~0.45 s against ~0.41 s for raw stubs; the SDK import costs ~40 ms over 3 provider starts.
+
+**Not done yet:** validators, Terraform-side defaults, a `plan` hook, private state, timeouts, ephemeral resources
+and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't published.

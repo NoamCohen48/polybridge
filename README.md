@@ -7,8 +7,41 @@ small gRPC protocol, [`protocol/polybridge/v1/provider.proto`](protocol/polybrid
 declares real, typed resources from `GetSchema`, so users write `hello_file`, not an untyped blob. Any language
 with gRPC support works from the `protoc`-generated stubs.
 
-> Status: **M0 spike**. The shim, protocol and a Python example work end to end on OpenTofu and Terraform. There
-> is no SDK yet; the example uses raw stubs. Plan and design: [`.docs/report.md`](.docs/report.md).
+> Status: **early, not in production.** The shim, the protocol (including nested attributes) and a Python SDK work
+> end to end on OpenTofu and Terraform. Plan and design: [`.docs/report.md`](.docs/report.md).
+
+## Python in one screen
+
+```python
+from polybridge import NotFound, Provider, Resource, attr
+
+app = Provider("hello")
+
+@app.resource("file")
+class File(Resource):
+    """A local text file."""
+    path: str = attr(requires_replace=True)
+    content: str
+    id: str = attr(computed=True, use_state_for_unknown=True)
+
+    def create(self, ctx):          # self is the plan
+        write(self.path, self.content)
+        self.id = self.path
+        return self
+
+    def read(self, ctx):            # self is the stored state
+        if not exists(self.id):
+            raise NotFound()
+        self.content = load(self.id)
+        return self
+
+    def update(self, prior, ctx): ...
+    def delete(self, ctx): ...
+
+app.serve()
+```
+
+Users then write `resource "hello_file" "x" { path = "a.txt", content = "hi" }`. See [`sdk/python`](sdk/python).
 
 ## How it works
 
@@ -30,12 +63,14 @@ Requirements: Go, [uv](https://docs.astral.sh/uv/), and `tofu` or `terraform` (o
 
 ```bash
 make gen          # Go + Python stubs from the .proto
-make e2e          # create / update / drift / replace / import / destroy on tofu and terraform
+make test         # Go and Python unit tests
+make e2e          # create / update / nested / drift / replace / import / destroy, both examples, tofu + terraform
 make chaos        # SIGKILL the shim mid-plan; checks the Python process dies too
 ```
 
-The example provider is [`examples/hello-python/provider.py`](examples/hello-python/provider.py), about 200 lines of
-plain Python against the generated stubs.
+There are two implementations of the same `hello` provider, and both pass the same scenario:
+[`examples/hello-python-sdk`](examples/hello-python-sdk/provider.py) uses the SDK, and
+[`examples/hello-python`](examples/hello-python/provider.py) uses raw `protoc` stubs, the path any language can take.
 
 ## Layout
 
@@ -48,6 +83,8 @@ plain Python against the generated stubs.
 | `internal/schema` | `polybridge.v1.Schema` → terraform-plugin-framework schemas |
 | `internal/values` | Terraform values ⇄ JSON + unknown paths (strict, fuzzed) |
 | `internal/provider` | Runtime-built framework provider, resources, data sources, default planner |
-| `examples/hello-python` | M0 example: `hello_file` resource + data source in Python |
+| `sdk/python` | Python SDK (`polybridge` package): models from type hints, lifecycle methods, gRPC server |
+| `examples/hello-python-sdk` | `hello_file` resource + data source with the SDK |
+| `examples/hello-python` | The same provider with raw `protoc` stubs, no SDK |
 | `scripts/` | End-to-end and orphan tests |
 | `.docs/` | Product, requirements, design, alternatives, **report** |

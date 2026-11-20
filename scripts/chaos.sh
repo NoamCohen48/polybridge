@@ -6,14 +6,15 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ENGINE_NAME="${1:-tofu}"
+EXAMPLE_NAME="${2:-hello-python}"
 ENGINE="$ROOT/.tools/bin/$ENGINE_NAME"
 [[ -x "$ENGINE" ]] || ENGINE="$(command -v "$ENGINE_NAME")"
-WORK="$ROOT/.build/e2e-$ENGINE_NAME"
+WORK="$ROOT/.build/e2e-$ENGINE_NAME-$EXAMPLE_NAME"
 SHIM_BIN="$ROOT/.build/dev/terraform-provider-hello"
-[[ -d "$WORK" && -x "$SHIM_BIN" ]] || { echo "run scripts/e2e.sh $ENGINE_NAME first" >&2; exit 1; }
+[[ -d "$WORK" && -x "$SHIM_BIN" ]] || { echo "run scripts/e2e.sh $ENGINE_NAME $EXAMPLE_NAME first" >&2; exit 1; }
 
 export TF_CLI_CONFIG_FILE="$WORK/cli.tfrc"
-export POLYBRIDGE_MANIFEST="$ROOT/examples/hello-python/polybridge.yaml"
+export POLYBRIDGE_MANIFEST="$ROOT/examples/$EXAMPLE_NAME/polybridge.yaml"
 
 # Processes whose executable is the shim binary.
 find_shim() {

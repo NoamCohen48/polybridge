@@ -1,0 +1,444 @@
+"""Provider, Resource and DataSource: the authoring API, plus the gRPC server."""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+import os
+import signal
+import sys
+import threading
+import time
+import traceback
+from collections.abc import Callable
+from concurrent import futures
+from typing import Any, TypeVar
+
+import grpc
+from google.protobuf import json_format
+
+from .codec import PathT, ValueError_, decode, encode, to_pb_path
+from .model import Model, block
+from .v1 import provider_pb2 as pb
+from .v1 import provider_pb2_grpc as rpc
+
+PROTOCOL_VERSION = "1.0"
+
+M = TypeVar("M", bound=type[Model])
+
+
+# ---------------------------------------------------------------- errors
+
+
+class ProviderError(Exception):
+    """Raise to report an error diagnostic to the Terraform user.
+
+    ``attribute`` points at the attribute it's about: ``"path"``,
+    ``("extra_files", 0, "name")`` or ``("tags", Key("env"))``.
+    """
+
+    def __init__(self, summary: str, detail: str = "", attribute: str | PathT | None = None) -> None:
+        super().__init__(summary)
+        self.summary = summary
+        self.detail = detail
+        self.attribute = attribute
+
+
+class NotFound(Exception):
+    """Raise from Resource.read() when the remote object no longer exists.
+    Terraform removes it from state and plans to create it again."""
+
+
+def _diag(
+    severity: int, summary: str, detail: str = "", attribute: str | PathT | None = None
+) -> pb.Diagnostic:
+    d = pb.Diagnostic(severity=severity, summary=summary, detail=detail)
+    if attribute is not None:
+        path = (attribute,) if isinstance(attribute, str) else tuple(attribute)
+        d.attribute.CopyFrom(to_pb_path(path))
+    return d
+
+
+# ---------------------------------------------------------------- context
+
+
+class Context:
+    """Passed to every handler.
+
+    Attributes you set in ``configure`` (``ctx.client = ...``) are shared by all
+    later calls. ``ctx.config`` is the provider configuration model.
+    """
+
+    def __init__(self, shared: dict[str, Any] | None = None) -> None:
+        object.__setattr__(self, "_shared", {} if shared is None else shared)
+        object.__setattr__(self, "_diagnostics", [])
+
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return self._shared[name]
+        except KeyError:
+            raise AttributeError(
+                f"ctx has no attribute {name!r}; set it in the provider's configure() function"
+            ) from None
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        self._shared[name] = value
+
+    def warn(self, summary: str, detail: str = "", attribute: str | PathT | None = None) -> None:
+        """Show a warning to the Terraform user."""
+        self._diagnostics.append(_diag(pb.Diagnostic.SEVERITY_WARNING, summary, detail, attribute))
+
+    def _request(self) -> Context:
+        """A per-request view: shared attributes, separate diagnostics."""
+        return Context(self._shared)
+
+
+# ---------------------------------------------------------------- resources
+
+
+class Resource(Model):
+    """A managed resource. Subclass it, declare fields, implement the lifecycle.
+
+    The object a method is called on *is* the data:
+
+    - ``create(self, ctx)``: ``self`` is the plan. Set computed fields, then
+      return ``self`` (or nothing).
+    - ``read(self, ctx)``: ``self`` is the stored state. Refresh it from the
+      real object and return it; ``raise NotFound()`` if it's gone.
+    - ``update(self, prior, ctx)``: ``self`` is the plan, ``prior`` the state.
+    - ``delete(self, ctx)``: ``self`` is the state.
+    - ``import_(cls, id, ctx)``: optional classmethod; return the object for ``id``.
+    """
+
+    def create(self, ctx: Context) -> Resource | None:
+        raise NotImplementedError(f"{type(self).__name__}.create() is not implemented")
+
+    def read(self, ctx: Context) -> Resource | None:
+        return self
+
+    def update(self, prior: Any, ctx: Context) -> Resource | None:
+        raise ProviderError(
+            f"{type(self).__name__} cannot be updated in place",
+            "Implement update(), or mark the changing attributes requires_replace=True.",
+        )
+
+    def delete(self, ctx: Context) -> None:
+        raise NotImplementedError(f"{type(self).__name__}.delete() is not implemented")
+
+
+class DataSource(Model):
+    """A data source. ``read(self, ctx)``: ``self`` holds the configuration;
+    fill in the computed fields and return it."""
+
+    def read(self, ctx: Context) -> DataSource | None:
+        raise NotImplementedError(f"{type(self).__name__}.read() is not implemented")
+
+
+def _supports_import(cls: type[Resource]) -> bool:
+    return callable(getattr(cls, "import_", None))
+
+
+# ---------------------------------------------------------------- provider
+
+
+class Provider:
+    """A provider: a name plus registered resources and data sources.
+
+    >>> app = Provider("hello")
+    >>> @app.resource("file")
+    ... class File(Resource): ...
+    >>> app.serve()
+    """
+
+    def __init__(self, name: str, config: type[Model] | None = None) -> None:
+        self.name = name
+        self.config_model = config
+        self.resources: dict[str, type[Resource]] = {}
+        self.data_sources: dict[str, type[DataSource]] = {}
+        self._configure: Callable[..., Any] | None = None
+        self.ctx = Context()
+
+    # registration -------------------------------------------------------
+
+    def resource(self, type_name: str) -> Callable[[M], M]:
+        def register(cls: M) -> M:
+            if not issubclass(cls, Resource):
+                raise TypeError(f"@resource({type_name!r}): {cls.__name__} must subclass polybridge.Resource")
+            self.resources[type_name] = cls
+            return cls
+
+        return register
+
+    def data_source(self, type_name: str) -> Callable[[M], M]:
+        def register(cls: M) -> M:
+            if not issubclass(cls, DataSource):
+                raise TypeError(
+                    f"@data_source({type_name!r}): {cls.__name__} must subclass polybridge.DataSource"
+                )
+            self.data_sources[type_name] = cls
+            return cls
+
+        return register
+
+    def configure(self, fn: Callable[..., Any]) -> Callable[..., Any]:
+        """Register ``fn(config, ctx)``, called once with the provider configuration."""
+        self._configure = fn
+        return fn
+
+    # schema -------------------------------------------------------------
+
+    def schema(self) -> pb.GetSchemaResponse:
+        s = pb.Schema(provider=block(self.config_model) if self.config_model else pb.Block())
+        for name, cls in self.resources.items():
+            s.resources[name].CopyFrom(pb.ResourceSchema(description=_doc(cls), block=block(cls)))
+        for name, cls in self.data_sources.items():
+            s.data_sources[name].CopyFrom(pb.ResourceSchema(description=_doc(cls), block=block(cls)))
+        return pb.GetSchemaResponse(
+            protocol_version=PROTOCOL_VERSION,
+            schema=s,
+            capabilities=pb.Capabilities(
+                import_resource=any(_supports_import(c) for c in self.resources.values())
+            ),
+        )
+
+    # serving ------------------------------------------------------------
+
+    def serve(self) -> None:
+        """Run the provider. Started by the PolyBridge shim, which sets $POLYBRIDGE_ADDR.
+
+        ``python provider.py --schema`` prints the schema as JSON instead.
+        """
+        if "--schema" in sys.argv[1:]:
+            print(json_format.MessageToJson(self.schema(), sort_keys=True))
+            return
+        addr = os.environ.get("POLYBRIDGE_ADDR")
+        if not addr:
+            sys.exit(
+                "POLYBRIDGE_ADDR is not set: this program is started by the PolyBridge shim. "
+                "Run it through Terraform/OpenTofu, or pass --schema to print its schema."
+            )
+        self.schema()  # fail fast on schema errors, before Terraform asks
+        _exit_when_parent_dies()
+        server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
+        rpc.add_ProviderServiceServicer_to_server(Servicer(self), server)
+        server.add_insecure_port(addr)
+        server.start()
+        stopped = threading.Event()
+
+        def stop(*_: Any) -> None:
+            server.stop(grace=2)
+            stopped.set()
+
+        signal.signal(signal.SIGTERM, stop)
+        print(f"polybridge: provider {self.name!r} listening on {addr}", file=sys.stderr, flush=True)
+        stopped.wait()
+
+
+def _doc(cls: type) -> str:
+    return inspect.cleandoc(cls.__dict__.get("__doc__") or "")
+
+
+def _exit_when_parent_dies() -> None:
+    parent = int(os.environ.get("POLYBRIDGE_PARENT_PID", "0"))
+    if not parent:
+        return
+
+    def watch() -> None:
+        while True:
+            time.sleep(1)
+            try:
+                os.kill(parent, 0)
+            except ProcessLookupError:
+                os._exit(0)
+
+    threading.Thread(target=watch, daemon=True, name="polybridge-parent-watch").start()
+
+
+# ---------------------------------------------------------------- gRPC servicer
+
+_loop: asyncio.AbstractEventLoop | None = None
+_loop_lock = threading.Lock()
+
+
+def _run(result: Any) -> Any:
+    """Await coroutines on a shared background loop, so async handlers work."""
+    if not inspect.isawaitable(result):
+        return result
+    global _loop
+    with _loop_lock:
+        if _loop is None:
+            _loop = asyncio.new_event_loop()
+            threading.Thread(target=_loop.run_forever, daemon=True, name="polybridge-asyncio").start()
+    return asyncio.run_coroutine_threadsafe(result, _loop).result()  # type: ignore[arg-type]
+
+
+class _Failed(Exception):
+    def __init__(self, diagnostics: list[pb.Diagnostic]) -> None:
+        self.diagnostics = diagnostics
+
+
+class Servicer(rpc.ProviderServiceServicer):
+    """Translates protocol calls into Resource/DataSource method calls."""
+
+    def __init__(self, provider: Provider) -> None:
+        self.p = provider
+
+    def _call(self, what: str, fn: Callable[[], Any], ctx: Context) -> Any:
+        try:
+            return _run(fn())
+        except (ProviderError, NotFound, _Failed):
+            raise
+        except ValueError_ as e:
+            raise _Failed(
+                [
+                    *ctx._diagnostics,
+                    _diag(pb.Diagnostic.SEVERITY_ERROR, f"{what}: invalid value", e.message, e.path),
+                ]
+            ) from e
+        except Exception as e:
+            tb = traceback.format_exc()
+            print(tb, file=sys.stderr, flush=True)
+            lines = tb.strip().splitlines()
+            raise _Failed(
+                [
+                    *ctx._diagnostics,
+                    _diag(
+                        pb.Diagnostic.SEVERITY_ERROR,
+                        f"{what} failed: {type(e).__name__}: {e}",
+                        "\n".join(lines[-12:]),
+                    ),
+                ]
+            ) from e
+
+    def _handle(self, response_type: type, what: str, body: Callable[[Context], dict[str, Any]]) -> Any:
+        ctx = self.p.ctx._request()
+        try:
+            out = body(ctx)
+        except _Failed as e:
+            return response_type(diagnostics=e.diagnostics)
+        except ProviderError as e:
+            return response_type(
+                diagnostics=[
+                    *ctx._diagnostics,
+                    _diag(pb.Diagnostic.SEVERITY_ERROR, e.summary, e.detail, e.attribute),
+                ]
+            )
+        return response_type(diagnostics=ctx._diagnostics, **out)
+
+    def _resource(self, type_name: str) -> type[Resource]:
+        try:
+            return self.p.resources[type_name]
+        except KeyError:
+            raise ProviderError(f"Unknown resource type {type_name!r}") from None
+
+    def _result(self, cls: type[Model], obj: Any, fallback: Model, what: str) -> bytes:
+        if obj is None:
+            obj = fallback
+        if not isinstance(obj, cls):
+            raise ProviderError(f"{what} returned {type(obj).__name__}, expected {cls.__name__} or None")
+        try:
+            return encode(obj, cls)
+        except ValueError_ as e:
+            raise ProviderError(f"{what} returned an invalid value", e.message, e.path) from e
+
+    # rpc methods ---------------------------------------------------------
+
+    def GetSchema(self, request, context):
+        major = request.protocol_version.split(".")[0]
+        if major and major != PROTOCOL_VERSION.split(".")[0]:
+            return pb.GetSchemaResponse(
+                diagnostics=[
+                    _diag(
+                        pb.Diagnostic.SEVERITY_ERROR,
+                        "Protocol version mismatch",
+                        f"The shim speaks {request.protocol_version}, this SDK speaks {PROTOCOL_VERSION}.",
+                    )
+                ]
+            )
+        return self.p.schema()
+
+    def ConfigureProvider(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            cfg = (
+                decode(self.p.config_model, request.config, list(request.unknown))
+                if self.p.config_model
+                else None
+            )
+            ctx.config = cfg
+            ctx.terraform_version = request.terraform_version
+            if self.p._configure:
+                self._call("configure", lambda: self.p._configure(cfg, ctx), ctx)
+            return {}
+
+        return self._handle(pb.ConfigureProviderResponse, "configure", body)
+
+    def CreateResource(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            cls = self._resource(request.type)
+            plan = decode(cls, request.planned, list(request.unknown))
+            what = f"{cls.__name__}.create"
+            out = self._call(what, lambda: plan.create(ctx), ctx)
+            return {"state": self._result(cls, out, plan, what)}
+
+        return self._handle(pb.CreateResourceResponse, "create", body)
+
+    def ReadResource(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            cls = self._resource(request.type)
+            state = decode(cls, request.state)
+            what = f"{cls.__name__}.read"
+            try:
+                out = self._call(what, lambda: state.read(ctx), ctx)
+            except NotFound:
+                return {"not_found": True}
+            return {"state": self._result(cls, out, state, what)}
+
+        return self._handle(pb.ReadResourceResponse, "read", body)
+
+    def UpdateResource(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            cls = self._resource(request.type)
+            plan = decode(cls, request.planned, list(request.unknown))
+            prior = decode(cls, request.prior)
+            what = f"{cls.__name__}.update"
+            out = self._call(what, lambda: plan.update(prior, ctx), ctx)
+            return {"state": self._result(cls, out, plan, what)}
+
+        return self._handle(pb.UpdateResourceResponse, "update", body)
+
+    def DeleteResource(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            cls = self._resource(request.type)
+            prior = decode(cls, request.prior)
+            self._call(f"{cls.__name__}.delete", lambda: prior.delete(ctx), ctx)
+            return {}
+
+        return self._handle(pb.DeleteResourceResponse, "delete", body)
+
+    def ImportResource(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            cls = self._resource(request.type)
+            if not _supports_import(cls):
+                raise ProviderError(
+                    f"{cls.__name__} does not support import", "Add an `import_(cls, id, ctx)` classmethod."
+                )
+            what = f"{cls.__name__}.import_"
+            out = self._call(what, lambda: cls.import_(request.id, ctx), ctx)  # type: ignore[attr-defined]
+            if out is None:
+                raise ProviderError(f"{what} returned None", "Return the imported object.")
+            return {"state": self._result(cls, out, out, what)}
+
+        return self._handle(pb.ImportResourceResponse, "import", body)
+
+    def ReadDataSource(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            try:
+                cls = self.p.data_sources[request.type]
+            except KeyError:
+                raise ProviderError(f"Unknown data source {request.type!r}") from None
+            cfg = decode(cls, request.config, list(request.unknown))
+            what = f"{cls.__name__}.read"
+            out = self._call(what, lambda: cfg.read(ctx), ctx)
+            return {"state": self._result(cls, out, cfg, what)}
+
+        return self._handle(pb.ReadDataSourceResponse, "read", body)
