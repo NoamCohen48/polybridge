@@ -1,0 +1,234 @@
+// PolyBridge Protocol v1 (draft).
+//
+// The PolyBridge shim (a Terraform/OpenTofu provider written in Go) is the gRPC
+// CLIENT. The provider implementation (any language) is the gRPC SERVER. The
+// shim starts the provider as a child process and passes the address to listen
+// on in the POLYBRIDGE_ADDR environment variable, e.g. "unix:///tmp/pb-123/s.sock".
+//
+// This file is generic: it never mentions concrete resources. Resource values
+// travel as JSON bytes, described at runtime by the Schema the provider returns
+// from GetSchema. The provider's code is the single source of truth for that
+// schema.
+//
+// Value encoding (every `bytes` value field below):
+//   * UTF-8 JSON object containing EVERY attribute of the schema.
+//   * Null is JSON null.
+//   * Unknown values (only possible in requests, during planning or in config)
+//     are sent as JSON null AND listed in the request's `unknown` paths.
+//   * Numbers are JSON numbers when exactly representable, otherwise decimal
+//     strings. Sets are JSON arrays (order not significant).
+//   * Values returned by the provider (state) must be fully known.
+syntax = "proto3";
+
+package polybridge.v1;
+
+option go_package = "github.com/polybridge/polybridge/gen/go/polybridge/v1;polybridgev1";
+
+service ProviderService {
+  // Returns the provider's schema. Called right after the provider starts and
+  // before ConfigureProvider, so it MUST NOT depend on provider configuration.
+  rpc GetSchema(GetSchemaRequest) returns (GetSchemaResponse);
+
+  // Receives the validated provider configuration.
+  rpc ConfigureProvider(ConfigureProviderRequest) returns (ConfigureProviderResponse);
+
+  // Managed resource lifecycle.
+  rpc CreateResource(CreateResourceRequest) returns (CreateResourceResponse);
+  rpc ReadResource(ReadResourceRequest) returns (ReadResourceResponse);
+  rpc UpdateResource(UpdateResourceRequest) returns (UpdateResourceResponse);
+  rpc DeleteResource(DeleteResourceRequest) returns (DeleteResourceResponse);
+
+  // Optional: only called when capabilities.import_resource is true.
+  rpc ImportResource(ImportResourceRequest) returns (ImportResourceResponse);
+
+  // Data sources.
+  rpc ReadDataSource(ReadDataSourceRequest) returns (ReadDataSourceResponse);
+}
+
+// ---------------------------------------------------------------- schema
+
+message GetSchemaRequest {
+  // Protocol version spoken by the shim, e.g. "1.0".
+  string protocol_version = 1;
+}
+
+message GetSchemaResponse {
+  // Protocol version spoken by the provider, e.g. "1.0".
+  string protocol_version = 1;
+  Schema schema = 2;
+  Capabilities capabilities = 3;
+  repeated Diagnostic diagnostics = 4;
+}
+
+message Capabilities {
+  bool import_resource = 1;
+}
+
+message Schema {
+  // Provider configuration block (may be empty).
+  Block provider = 1;
+  // Managed resources, keyed by UNPREFIXED type name ("team" -> mycorp_team).
+  map<string, ResourceSchema> resources = 2;
+  // Data sources, keyed by unprefixed type name.
+  map<string, ResourceSchema> data_sources = 3;
+}
+
+message ResourceSchema {
+  int64 version = 1;
+  string description = 2;
+  Block block = 3;
+}
+
+message Block {
+  map<string, Attribute> attributes = 1;
+}
+
+message Attribute {
+  Type type = 1;
+  string description = 2;
+  bool required = 3;
+  bool optional = 4;
+  bool computed = 5;
+  bool sensitive = 6;
+  string deprecation_message = 7;
+  PlanHints plan = 8;
+}
+
+// Declarative planning behaviour, applied by the shim's default planner.
+message PlanHints {
+  // Changing this attribute destroys and recreates the resource.
+  bool requires_replace = 1;
+  // For computed attributes: keep the prior state value during updates
+  // instead of marking it unknown (e.g. stable IDs).
+  bool use_state_for_unknown = 2;
+}
+
+message Type {
+  enum Primitive {
+    PRIMITIVE_UNSPECIFIED = 0;
+    PRIMITIVE_STRING = 1;
+    PRIMITIVE_NUMBER = 2;
+    PRIMITIVE_BOOL = 3;
+  }
+  message Object {
+    map<string, Type> attributes = 1;
+  }
+  oneof kind {
+    Primitive primitive = 1;
+    Type list = 2;
+    Type set = 3;
+    Type map = 4;
+    Object object = 5;
+  }
+}
+
+// ---------------------------------------------------------------- common
+
+// A path to a value inside a resource/config object.
+message Path {
+  message Step {
+    oneof step {
+      string attribute = 1;   // object attribute name
+      string key = 2;         // map key
+      int64 index = 3;        // list index
+    }
+  }
+  repeated Step steps = 1;
+}
+
+message Diagnostic {
+  enum Severity {
+    SEVERITY_UNSPECIFIED = 0;
+    SEVERITY_ERROR = 1;
+    SEVERITY_WARNING = 2;
+  }
+  Severity severity = 1;
+  string summary = 2;
+  string detail = 3;
+  // Optional: the attribute this diagnostic is about.
+  Path attribute = 4;
+}
+
+// ---------------------------------------------------------------- provider
+
+message ConfigureProviderRequest {
+  bytes config = 1;
+  repeated Path unknown = 2;
+  string terraform_version = 3;
+}
+
+message ConfigureProviderResponse {
+  repeated Diagnostic diagnostics = 1;
+}
+
+// ---------------------------------------------------------------- resources
+
+message CreateResourceRequest {
+  string type = 1;
+  bytes planned = 2;
+  bytes config = 3;
+  repeated Path unknown = 4;   // unknown paths in `planned` (e.g. computed ids)
+}
+
+message CreateResourceResponse {
+  bytes state = 1;
+  repeated Diagnostic diagnostics = 2;
+}
+
+message ReadResourceRequest {
+  string type = 1;
+  bytes state = 2;
+}
+
+message ReadResourceResponse {
+  // True when the remote object no longer exists; Terraform drops it from state.
+  bool not_found = 1;
+  bytes state = 2;
+  repeated Diagnostic diagnostics = 3;
+}
+
+message UpdateResourceRequest {
+  string type = 1;
+  bytes prior = 2;
+  bytes planned = 3;
+  bytes config = 4;
+  repeated Path unknown = 5;
+}
+
+message UpdateResourceResponse {
+  bytes state = 1;
+  repeated Diagnostic diagnostics = 2;
+}
+
+message DeleteResourceRequest {
+  string type = 1;
+  bytes prior = 2;
+}
+
+message DeleteResourceResponse {
+  repeated Diagnostic diagnostics = 1;
+}
+
+message ImportResourceRequest {
+  string type = 1;
+  string id = 2;
+}
+
+message ImportResourceResponse {
+  // Full state of the imported object (ReadResource is called afterwards).
+  bytes state = 1;
+  repeated Diagnostic diagnostics = 2;
+}
+
+// ---------------------------------------------------------------- data sources
+
+message ReadDataSourceRequest {
+  string type = 1;
+  bytes config = 2;
+  repeated Path unknown = 3;
+}
+
+message ReadDataSourceResponse {
+  bytes state = 1;
+  repeated Diagnostic diagnostics = 2;
+}

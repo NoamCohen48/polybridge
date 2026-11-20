@@ -1,0 +1,294 @@
+# PolyBridge: Project Plan & Design Report
+
+**Date:** 2026-11-20 · **Status:** design settled for M0, spike in progress
+**Supersedes** the parts of `design.md` and `requirements.md` (2026-11-15) that assumed JSON-RPC over stdio. See
+[§12 Doc status](#12-doc-status).
+
+---
+
+## 1. Summary
+
+PolyBridge lets people write **Terraform / OpenTofu providers in any language**.
+
+- A prebuilt, generic **Go shim** is a real Terraform provider. It speaks Terraform's plugin protocol (tfplugin6)
+  through HashiCorp's own libraries.
+- The shim starts the author's code as a **child process** (`uv run provider.py`, `node dist/index.js`, a Rust
+  binary, a Docker image…) and talks to it over a **small gRPC protocol** defined in one file,
+  `protocol/polybridge/v1/provider.proto`.
+- The child declares **real, typed resources** (`mycorp_team`, not an untyped `props` blob) by answering
+  `GetSchema`. The code is the single source of truth for the schema.
+- **Any language with gRPC support** can implement a provider from the `protoc`-generated stubs. Optional
+  per-language **SDKs** (Python first, then TypeScript) turn this into idiomatic APIs, with the schema inferred from
+  types.
+
+**The gap it fills:** existing bridges (DenoBridge, universe, `external`) have no typed schemas, and native
+reimplementations (Pyvider and others) are single-language and must track an underspecified, fast-moving protocol.
+Nothing combines HashiCorp's Go stack, any runtime, and typed schemas declared by the child. Full research is in
+[alternatives.md](alternatives.md).
+
+**Reach:** a PolyBridge provider is a standard Terraform provider, so it also works where Terraform providers
+already work.
+
+| Engine | How it consumes a PolyBridge provider |
+|---|---|
+| Terraform, OpenTofu | Natively |
+| CDKTF, Terragrunt, Terramate | Through Terraform |
+| Pulumi | "Any Terraform Provider" (`pulumi package add terraform-provider …`), to be verified in M1 |
+| Crossplane | Through Terraform-based providers (provider-terraform / upjet), not a goal for v1 |
+
+---
+
+## 2. How the design evolved (decision log)
+
+| Date | Question | Outcome |
+|---|---|---|
+| 11-15 | Prior art? | DenoBridge is closest (Go → JSON-RPC → Deno), but its resources are untyped. **Typed schemas declared by the child** are our main difference |
+| 11-15 | Name | **PolyBridge**. Tagline: *Write infrastructure providers in any language. Bridge to any IaC engine.* |
+| 11-15 | First design | JSON-RPC 2.0, newline-delimited, over stdin/stdout, with an OpenRPC spec |
+| 11-16 | Use Pulumi's provider protocol for the child? | **No.** Terraform's protocol is the hub that most engines consume. Pulumi's data model doesn't fit Terraform's (no sets, different planning, different handling of unknowns and secrets). A Pulumi-provider *adapter* stays a possible M4 extra |
+| 11-16 | When is the schema known? | At **runtime**. Terraform calls `GetProviderSchema` in every provider process, so a generic binary works. A release-time `schema.json` is only a cache |
+| 11-16 | APIs without decorators (TS, C++) | Builders: TS uses a zod-style builder with inferred types, C++ uses struct registration with member pointers |
+| 11-20 | Protocol format | **Switched to protobuf + gRPC.** A `.proto` file gives server stubs in every language from mature tools. PolyBridge maintains **no codegen** of its own. Bonus: stdout is free for logs, and concurrency, cancellation and deadlines are built in |
+| 11-20 | Does the `.proto` depend on resource schemas? | **No, they're decoupled.** Resource values travel as JSON bytes, described by the runtime schema (the same pattern as Terraform's `DynamicValue`) |
+| 11-20 | Hand-written `schema.yaml`? | **Dropped**, because it can drift from code. The code returns its schema through `GetSchema`. That is the single source of truth, in every language |
+| 11-20 | Typed access without SDKs | The SDKs derive schema and types from one declaration. The shim validates every child response against the schema at runtime. A schema→proto export for raw-stub languages is a possible later helper, not core |
+
+---
+
+## 3. Architecture
+
+```
+┌────────────────────┐ tfplugin6 gRPC  ┌──────────────────────────────┐  polybridge.v1 gRPC   ┌───────────────────────┐
+│ Terraform/OpenTofu │◀───────────────▶│ PolyBridge shim (Go)         │──────────────────────▶│ Child process         │
+│                    │ go-plugin, mTLS │ terraform-provider-<name>    │  unix socket          │ any language          │
+└────────────────────┘                 │                              │  (POLYBRIDGE_ADDR)    │                       │
+                                       │ • manifest (polybridge.yaml) │                       │ gRPC server from      │
+                                       │ • runtime-built schema       │  stdout/stderr ──▶    │ protoc stubs          │
+                                       │ • value codec (tftypes⇄JSON) │  TF_LOG               │ (+ optional SDK)      │
+                                       │ • default planner            │                       │                       │
+                                       │ • process supervisor         │                       │                       │
+                                       └──────────────────────────────┘                       └───────────────────────┘
+```
+
+- **Terraform → shim:** HashiCorp's `terraform-plugin-framework` handles the handshake, mTLS and protocol.
+- **Shim → child:** the shim is the gRPC **client** and the child is the **server**. The shim picks a
+  unix-socket address, starts the child with `POLYBRIDGE_ADDR`, and waits until it answers.
+- **Layers in the child:**
+
+```
+your code          @app.resource classes (Python) · builder (TS) · plain servicer (anything)
+SDK (optional)     schema inference, typed models, unknowns, diagnostics
+generated stubs    protoc output from polybridge/v1/provider.proto
+transport          gRPC on the unix socket the shim gives you
+```
+
+---
+
+## 4. Key decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | The shim uses **terraform-plugin-framework**, with schemas **built at runtime** from `GetSchema`. Values go through raw `tftypes.Value`, never reflected Go structs | Correct plan semantics for free. **Biggest risk; M0 validates it.** Fallback: `terraform-plugin-go` plus our own planner |
+| D2 | **Typed per-resource schemas** declared by the child | The core gap versus DenoBridge and universe |
+| D3 | **gRPC + protobuf** between shim and child, over a unix socket | Stubs in every language for free; stdout stays free; concurrency, cancellation and deadlines built in. *Replaces JSON-RPC/stdio* |
+| D4 | **One long-lived child per shim process**, started on first need | Interpreter start-up is paid once per Terraform process, not once per resource |
+| D5 | **Manifest** (`polybridge.yaml`) found through env var, then embedded trailer, then a file next to the binary | Needed before configure, because the schema comes before provider config |
+| D6 | **The shim owns default planning**: computed values unknown, `requiresReplace`, `useStateForUnknown`. A child plan hook is optional (M1+) | Authors don't need to learn Terraform's planning rules |
+| D7 | **Schema from code only** (`GetSchema`). `schema.json` is a generated, hash-checked cache | One source of truth, no drift |
+| D8 | **Resource values are JSON bytes plus a list of unknown paths**, not protobuf fields | Keeps `.proto` generic; exact numbers (no double rounding); null vs unknown stays lossless |
+| D9 | **No codegen in PolyBridge.** Only `protoc` | The project stays a bridge; nothing to maintain per language |
+
+---
+
+## 5. Protocol: `polybridge.v1.Provider`
+
+| RPC | Purpose | Required |
+|---|---|---|
+| `GetSchema` | Provider config schema, resources, data sources, capabilities, protocol version | ✅ |
+| `ConfigureProvider` | Validated provider config (JSON) | ✅ |
+| `CreateResource` / `ReadResource` / `UpdateResource` / `DeleteResource` | Lifecycle. `ReadResource` can return `not_found` | ✅ (Update only if something can change in place) |
+| `ReadDataSource` | Data sources | If any are declared |
+| `ImportResource` | Import by ID | Optional (capability) |
+| `PlanResource` | Custom plan hook | Optional (capability, M1+) |
+
+- **Value encoding (D8):**
+  - Objects are UTF-8 JSON with every attribute present. `null` means null.
+  - Unknown values are sent as `null`, plus `unknown: [Path]`.
+  - Numbers are JSON numbers when exact, otherwise decimal strings.
+  - Sets are JSON arrays.
+  - Responses (state) must be fully known. The shim checks each response against the schema (types, unknown
+    attribute names) and reports violations naming the resource and attribute.
+- **Schema message:** attributes carry a structured `Type` (primitive, list, set, map, object), the flags
+  `required`, `optional`, `computed`, `sensitive` and `deprecated`, a description, and plan hints
+  (`requires_replace`, `use_state_for_unknown`).
+- **Errors:** domain problems come back as `diagnostics` (severity, summary, detail, attribute path). A gRPC error
+  status means the child crashed or broke the protocol, and is shown as an error diagnostic.
+
+---
+
+## 6. Authoring
+
+**Python SDK** (planned, M1):
+
+```python
+from polybridge import Provider, Resource, attr
+
+app = Provider("mycorp")
+
+@app.resource("team")
+class Team(Resource):
+    id: str = attr(computed=True, use_state_for_unknown=True)
+    name: str = attr(required=True, requires_replace=True)
+    description: str | None = None
+
+    def create(self, plan, ctx): ...
+    def read(self, state, ctx): ...      # None = gone
+    def update(self, prior, plan, ctx): ...
+    def delete(self, state, ctx): ...
+
+app.serve()   # gRPC server on POLYBRIDGE_ADDR
+```
+
+**TypeScript SDK** (M2): a builder (`t.string().required().requiresReplace()`) that infers the static types of
+`plan` and `state`.
+
+**Any other language:** run `protoc` on `provider.proto`, implement the servicer, and build the `Schema` message in
+`GetSchema` (in code, not a file). The M0 example (`examples/hello-python`) is written this way to prove the raw path.
+
+---
+
+## 7. Shim internals
+
+| Package | Responsibility |
+|---|---|
+| `cmd/terraform-provider-polybridge` | Entry point. Derives the provider name from the binary name or manifest, then serves |
+| `internal/manifest` | Finds and parses `polybridge.yaml` |
+| `internal/child` | Starts and supervises the child: temp unix socket, process group, `Pdeathsig`, start timeout, stderr/stdout → `tflog`, shutdown |
+| `internal/schema` | `polybridge.v1.Schema` → framework schemas (provider, resource, data source) |
+| `internal/values` | `tftypes.Value` ⇄ JSON + unknown paths, with strict response validation |
+| `internal/provider` | Framework provider, resources and data sources built at runtime; default planner |
+
+**Lifecycle:** Terraform starts the shim → manifest → (first schema/config/CRUD call) start child → `GetSchema` →
+serve → when Terraform shuts the plugin down, `Serve` returns → the shim stops the child (SIGTERM, wait, SIGKILL on
+the process group). `Pdeathsig` covers SIGKILL of the shim on Linux.
+
+---
+
+## 8. Roadmap
+
+| Milestone | Scope | Exit criteria |
+|---|---|---|
+| **M0: spike** (now) | `provider.proto`; shim with runtime-built schema, value codec and default planner; child supervisor; raw-stub Python example (`hello_file`); end-to-end with OpenTofu | `tofu apply` creates, updates, replaces, detects drift on and destroys a typed `hello_file` written in Python. D1 confirmed or rejected |
+| **M1: MVP** | Python SDK (decorators, type-hint schema, unknown handling, diagnostics); import; nested attributes; validators; `polybridge` CLI (`init`, `dev`, `schema`); acceptance tests on Terraform + OpenTofu; Pulumi "Any Terraform Provider" check | All P0 requirements met; quickstart under 10 minutes |
+| **M2** | TS SDK; plan hook; schema cache + lazy start; `release` (zips, SHA256SUMS, registry manifest, embedded manifest); docs generation; Docker preset | First external provider published to the OpenTofu registry |
+| **M3: v1.0** | Ephemeral resources, functions, state upgrades, write-only attributes, timeouts, Windows, protocol frozen at v1 | All P1 requirements met |
+| **M4** | Actions, list resources, identity import, more SDKs, optional Pulumi-provider adapter, optional schema→proto export | — |
+
+---
+
+## 9. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Framework assumes static schemas somewhere (D1) | M0 spike first; fallback to `terraform-plugin-go`, contained in `internal/provider` |
+| Cold start (Python + gRPC import) × several Terraform processes per command | Schema cache, lazy start; measure in M0/M1 |
+| "Provider produced inconsistent result" from bad child output | Shim validates and normalises responses before Terraform sees them |
+| Unix sockets through Docker / on Windows | Mount the socket dir for Docker; localhost TCP fallback on Windows |
+| Name or trademark collision | Check GitHub, PyPI, npm and both registries before M1 |
+
+---
+
+## 10. Open questions
+
+1. Bundle a Python/Node runtime in releases, or require `uv`/`node` (with an optional managed download)?
+2. Licence: Apache-2.0 (proposed) or MPL-2.0?
+3. Is "polybridge" available on GitHub, PyPI, npm and the registries?
+4. Expose Terraform private state to SDK authors in v1?
+5. One child per shim process versus a pool for CPU-heavy Python providers?
+6. Go module path and GitHub org. The spike uses `github.com/polybridge/polybridge` as a placeholder.
+
+---
+
+## 11. M0 status
+
+See the bottom of this file. It is updated as the spike progresses.
+
+---
+
+## 12. Doc status
+
+| File | Status |
+|---|---|
+| `product.md` | Current |
+| `alternatives.md` | Current. Pulumi protocol discussion summarised in §2 above |
+| `requirements.md` | Mostly current. **Superseded:** FR-SDK-3 (stdout guard) is no longer needed with gRPC; FR-SDK-5 is now satisfied by the `.proto`; FR-SCH-8 cache inputs come from code only |
+| `design.md` | **§3 lifecycle, §4 PBP, §6 SDK internals are superseded** by this report (gRPC, unix socket, no stdout framing, no OpenRPC) |
+| `report.md` | This file: the current source of truth |
+
+---
+
+## M0 progress log
+
+### 2026-11-20: spike works end to end, D1 confirmed
+
+**Result:** a typed `hello_file` resource and data source, written in plain Python against the raw `protoc` stubs,
+runs through the generic Go shim on **OpenTofu 1.13.9** and **Terraform 1.17.2**. Building
+`terraform-plugin-framework` schemas at runtime from `GetSchema` works with no framework workarounds, so **D1 holds
+and no fallback is needed.**
+
+**What `make e2e` checks (18 checks, both engines):**
+
+| Scenario | Shows |
+|---|---|
+| Create, then data source reads it back | CRUD over gRPC, provider config (`root`), computed string and number |
+| Plan right after apply is empty | No spurious diffs from the value codec (map, number, computed values) |
+| Change `content` | In-place update; `id` kept by `use_state_for_unknown`; `sha256`/`size` re-planned as unknown |
+| File edited or deleted outside Terraform | Drift detection through `ReadResource`; `not_found` → re-create |
+| Change `path` | `requires_replace` → replacement, old file deleted |
+| `state rm` + `import` | Import capability; converges to an empty plan |
+| File already exists | Provider error diagnostic, tied to the attribute, shown to the user |
+| Destroy | Clean up |
+| After everything | No provider processes left |
+
+Real plan output for a content change:
+
+```
+  ~ resource "hello_file" "greeting" {
+      ~ content = <<-EOT
+          - hello from python
+          + new text
+        EOT
+        id      = ".../files/greeting.txt"
+      ~ sha256  = "e757de90…" -> (known after apply)
+      ~ size    = 18 -> (known after apply)
+        tags    = { "env" = "dev", "owner" = "polybridge" }
+    }
+```
+
+**Other results**
+- **Orphans (`make chaos`):** SIGKILL of the shim mid-plan takes down `uv` and Python in under 0.5 s (process group
+  + `Pdeathsig` on a locked OS thread + parent-PID watch). 4 of 4 runs passed across both engines. Socket directories
+  left by a killed shim are swept on the next start.
+- **Value codec:** unit tests cover round trips, unknown → null + paths, exact numbers (2^53+1 and 0.1 go as
+  strings), and strict errors that name the path (`tags["env"]: expected a string`). A 30-second fuzz run (~390k
+  inputs) found nothing.
+- **Cold start:** the Python child (uv + grpc import) starts in **~0.1 s**. A no-change `tofu plan` takes
+  **~0.39 s** in total, and Terraform starts the provider 3 times per plan.
+  - **Bug found and fixed:** plans first took 3.1 s. The shim dialed before the socket existed, and gRPC's 1 s
+    reconnect backoff was paid on every provider start. The shim now waits for the socket and uses a 20 ms backoff.
+    This makes the schema cache (M2) less urgent than expected.
+
+**Known limitations, carried into M1**
+- The default planner handles top-level attributes only. Nested attributes and blocks aren't in the schema yet.
+- Unknown values inside sets are reported by index; Terraform addresses set elements by value.
+- Environment is fully inherited. The allowlist (FR-RUN-6) is still to do.
+- No schema cache, no embedded manifest, no `release`. The shim is found through `dev_overrides` and
+  `$POLYBRIDGE_MANIFEST`.
+- Linux has been tested; the macOS build path exists (`proc_other.go`) but hasn't been run. Windows isn't
+  supported.
+- No unit tests yet for `schema`, `provider` or `child`; they're covered by e2e only.
+- Go module path is a placeholder (`github.com/polybridge/polybridge`).
+
+**Next (M1):** Python SDK (decorators, schema from type hints, typed models, unknown handling), nested attributes,
+validators, `polybridge` CLI (`init`, `dev`, `schema`), a Pulumi "Any Terraform Provider" check, and unit tests for
+the shim packages.

@@ -1,0 +1,15 @@
+[project]
+name = "hello-provider"
+version = "0.1.0"
+description = "PolyBridge M0 example: a typed hello_file resource written in Python with raw gRPC stubs (no SDK)."
+requires-python = ">=3.10"
+dependencies = [
+    "grpcio>=1.70",
+    "protobuf>=5.29",
+]
+
+[dependency-groups]
+dev = ["grpcio-tools>=1.70"]
+
+[tool.uv]
+package = false

@@ -1,0 +1,10 @@
+.build/
+.tools/
+.venv/
+__pycache__/
+*.pyc
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+trace.log
