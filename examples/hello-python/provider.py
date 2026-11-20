@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 from concurrent import futures
+from datetime import datetime, timezone
 from pathlib import Path
 
 import grpc
@@ -28,14 +29,27 @@ T = pb.Type
 STRING = T(primitive=T.PRIMITIVE_STRING)
 
 
-def attr(t, *, required=False, optional=False, computed=False, sensitive=False,
-         description="", requires_replace=False, use_state_for_unknown=False):
-    return pb.Attribute(
-        type=t, required=required, optional=optional, computed=computed,
+N = pb.NestedAttributes
+
+
+def _flags(required=False, optional=False, computed=False, sensitive=False,
+           description="", requires_replace=False, use_state_for_unknown=False):
+    return dict(
+        required=required, optional=optional, computed=computed,
         sensitive=sensitive, description=description,
         plan=pb.PlanHints(requires_replace=requires_replace,
                           use_state_for_unknown=use_state_for_unknown),
     )
+
+
+def attr(t, **flags):
+    """An attribute of a single type."""
+    return pb.Attribute(type=t, **_flags(**flags))
+
+
+def nested(nesting, attributes, **flags):
+    """Nested attributes: each inner attribute has its own flags and plan hints."""
+    return pb.Attribute(nested=N(nesting=nesting, attributes=attributes), **_flags(**flags))
 
 
 SCHEMA = pb.Schema(
@@ -57,6 +71,26 @@ SCHEMA = pb.Schema(
                 "sha256": attr(STRING, computed=True, description="SHA-256 of the contents."),
                 "size": attr(T(primitive=T.PRIMITIVE_NUMBER), computed=True,
                              description="Size in bytes."),
+                # Single nested object with a computed field inside.
+                "metadata": nested(N.NESTING_SINGLE, {
+                    "owner": attr(STRING, optional=True),
+                    "labels": attr(T(map=STRING), optional=True),
+                    "written_at": attr(STRING, computed=True,
+                                       description="When the provider last wrote the file (UTC)."),
+                }, optional=True, description="Bookkeeping kept in state."),
+                # List of nested objects with plan hints at depth.
+                "extra_files": nested(N.NESTING_LIST, {
+                    "name": attr(STRING, required=True, requires_replace=True,
+                                 description="File name next to the main file. Renaming replaces the resource."),
+                    "content": attr(STRING, required=True),
+                    "id": attr(STRING, computed=True, use_state_for_unknown=True),
+                    "sha256": attr(STRING, computed=True),
+                }, optional=True, description="Companion files written next to the main file."),
+                # Set of nested objects (no plan hints allowed inside sets).
+                "acl": nested(N.NESTING_SET, {
+                    "user": attr(STRING, required=True),
+                    "access": attr(STRING, required=True),
+                }, optional=True, description="Who may use the file, kept in state only."),
             }),
         ),
     },
@@ -109,12 +143,28 @@ class HelloProvider(rpc.ProviderServiceServicer):
 
     # ---------------------------------------------------------------- resource
 
-    def _write(self, planned: dict) -> dict:
+    def _write(self, planned: dict, prior: dict | None = None) -> dict:
         path = self.resolve(planned["path"])
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(planned["content"])
-        return {**planned, "id": str(path), "sha256": sha256(planned["content"]),
-                "size": path.stat().st_size}
+        state = {**planned, "id": str(path), "sha256": sha256(planned["content"]),
+                 "size": path.stat().st_size}
+
+        extras = []
+        for e in planned.get("extra_files") or []:
+            p = path.parent / e["name"]
+            p.write_text(e["content"])
+            extras.append({**e, "id": str(p), "sha256": sha256(e["content"])})
+        state["extra_files"] = extras if planned.get("extra_files") is not None else None
+        kept = {e["id"] for e in extras}
+        for old in (prior or {}).get("extra_files") or []:
+            if old["id"] not in kept:
+                Path(old["id"]).unlink(missing_ok=True)
+
+        if planned.get("metadata") is not None:
+            state["metadata"] = {**planned["metadata"],
+                                 "written_at": datetime.now(timezone.utc).isoformat(timespec="microseconds")}
+        return state
 
     def CreateResource(self, request, context):
         planned = json.loads(request.planned)
@@ -135,16 +185,23 @@ class HelloProvider(rpc.ProviderServiceServicer):
             return pb.ReadResourceResponse(not_found=True)
         content = path.read_text()
         state.update(content=content, sha256=sha256(content), size=path.stat().st_size)
+        for e in state.get("extra_files") or []:
+            p = Path(e["id"])
+            text = p.read_text() if p.is_file() else ""   # missing companion = drift
+            e.update(content=text, sha256=sha256(text))
         return pb.ReadResourceResponse(state=json.dumps(state).encode())
 
     def UpdateResource(self, request, context):
         planned = json.loads(request.planned)
-        state = self._write(planned)
+        prior = json.loads(request.prior)
+        state = self._write(planned, prior)
         return pb.UpdateResourceResponse(state=json.dumps(state).encode())
 
     def DeleteResource(self, request, context):
         prior = json.loads(request.prior)
         Path(prior["id"]).unlink(missing_ok=True)
+        for e in prior.get("extra_files") or []:
+            Path(e["id"]).unlink(missing_ok=True)
         return pb.DeleteResourceResponse()
 
     def ImportResource(self, request, context):

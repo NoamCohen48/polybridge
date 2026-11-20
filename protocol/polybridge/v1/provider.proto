@@ -84,7 +84,12 @@ message Block {
 }
 
 message Attribute {
-  Type type = 1;
+  oneof kind {
+    // A value of a single type. Inner fields of objects have no flags of their own.
+    Type type = 1;
+    // Nested attributes: each inner attribute has its own flags and plan hints.
+    NestedAttributes nested = 9;
+  }
   string description = 2;
   bool required = 3;
   bool optional = 4;
@@ -94,9 +99,24 @@ message Attribute {
   PlanHints plan = 8;
 }
 
-// Declarative planning behaviour, applied by the shim's default planner.
+// Nested attributes, e.g. `rules = [{ port = 80, protocol = "tcp" }]`.
+message NestedAttributes {
+  enum Nesting {
+    NESTING_UNSPECIFIED = 0;
+    NESTING_SINGLE = 1;  // one object
+    NESTING_LIST = 2;    // ordered list of objects
+    NESTING_SET = 3;     // unordered set of objects (plan hints not allowed inside)
+    NESTING_MAP = 4;     // map of string -> object
+  }
+  Nesting nesting = 1;
+  map<string, Attribute> attributes = 2;
+}
+
+// Declarative planning behaviour, applied by the shim at every nesting level.
 message PlanHints {
-  // Changing this attribute destroys and recreates the resource.
+  // Changing this attribute destroys and recreates the resource. Inside list or
+  // map nested attributes, adding a new element does not trigger replacement;
+  // changing the attribute in an existing element does.
   bool requires_replace = 1;
   // For computed attributes: keep the prior state value during updates
   // instead of marking it unknown (e.g. stable IDs).

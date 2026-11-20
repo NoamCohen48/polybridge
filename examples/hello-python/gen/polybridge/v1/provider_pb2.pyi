@@ -79,8 +79,9 @@ class Block(_message.Message):
     def __init__(self, attributes: _Optional[_Mapping[str, Attribute]] = ...) -> None: ...
 
 class Attribute(_message.Message):
-    __slots__ = ("type", "description", "required", "optional", "computed", "sensitive", "deprecation_message", "plan")
+    __slots__ = ("type", "nested", "description", "required", "optional", "computed", "sensitive", "deprecation_message", "plan")
     TYPE_FIELD_NUMBER: _ClassVar[int]
+    NESTED_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     REQUIRED_FIELD_NUMBER: _ClassVar[int]
     OPTIONAL_FIELD_NUMBER: _ClassVar[int]
@@ -89,6 +90,7 @@ class Attribute(_message.Message):
     DEPRECATION_MESSAGE_FIELD_NUMBER: _ClassVar[int]
     PLAN_FIELD_NUMBER: _ClassVar[int]
     type: Type
+    nested: NestedAttributes
     description: str
     required: bool
     optional: bool
@@ -96,7 +98,34 @@ class Attribute(_message.Message):
     sensitive: bool
     deprecation_message: str
     plan: PlanHints
-    def __init__(self, type: _Optional[_Union[Type, _Mapping]] = ..., description: _Optional[str] = ..., required: _Optional[bool] = ..., optional: _Optional[bool] = ..., computed: _Optional[bool] = ..., sensitive: _Optional[bool] = ..., deprecation_message: _Optional[str] = ..., plan: _Optional[_Union[PlanHints, _Mapping]] = ...) -> None: ...
+    def __init__(self, type: _Optional[_Union[Type, _Mapping]] = ..., nested: _Optional[_Union[NestedAttributes, _Mapping]] = ..., description: _Optional[str] = ..., required: _Optional[bool] = ..., optional: _Optional[bool] = ..., computed: _Optional[bool] = ..., sensitive: _Optional[bool] = ..., deprecation_message: _Optional[str] = ..., plan: _Optional[_Union[PlanHints, _Mapping]] = ...) -> None: ...
+
+class NestedAttributes(_message.Message):
+    __slots__ = ("nesting", "attributes")
+    class Nesting(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+        __slots__ = ()
+        NESTING_UNSPECIFIED: _ClassVar[NestedAttributes.Nesting]
+        NESTING_SINGLE: _ClassVar[NestedAttributes.Nesting]
+        NESTING_LIST: _ClassVar[NestedAttributes.Nesting]
+        NESTING_SET: _ClassVar[NestedAttributes.Nesting]
+        NESTING_MAP: _ClassVar[NestedAttributes.Nesting]
+    NESTING_UNSPECIFIED: NestedAttributes.Nesting
+    NESTING_SINGLE: NestedAttributes.Nesting
+    NESTING_LIST: NestedAttributes.Nesting
+    NESTING_SET: NestedAttributes.Nesting
+    NESTING_MAP: NestedAttributes.Nesting
+    class AttributesEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: Attribute
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[_Union[Attribute, _Mapping]] = ...) -> None: ...
+    NESTING_FIELD_NUMBER: _ClassVar[int]
+    ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
+    nesting: NestedAttributes.Nesting
+    attributes: _containers.MessageMap[str, Attribute]
+    def __init__(self, nesting: _Optional[_Union[NestedAttributes.Nesting, str]] = ..., attributes: _Optional[_Mapping[str, Attribute]] = ...) -> None: ...
 
 class PlanHints(_message.Message):
     __slots__ = ("requires_replace", "use_state_for_unknown")

@@ -21,6 +21,21 @@ variable "content" {
   default = "hello from python\n"
 }
 
+variable "extras" {
+  type = list(object({ name = string, content = string }))
+  default = [
+    { name = "notes.txt", content = "first note" },
+  ]
+}
+
+variable "acl" {
+  type = set(object({ user = string, access = string }))
+  default = [
+    { user = "alice", access = "rw" },
+    { user = "bob", access = "r" },
+  ]
+}
+
 provider "hello" {
   root = var.root
 }
@@ -32,6 +47,13 @@ resource "hello_file" "greeting" {
     env   = "dev"
     owner = "polybridge"
   }
+
+  metadata = {
+    owner  = "platform-team"
+    labels = { tier = "demo" }
+  }
+  extra_files = var.extras
+  acl         = var.acl
 }
 
 data "hello_file" "read_back" {
@@ -53,4 +75,16 @@ output "size" {
 
 output "read_back" {
   value = data.hello_file.read_back.content
+}
+
+output "extra_ids" {
+  value = hello_file.greeting.extra_files == null ? "" : join(",", [for e in hello_file.greeting.extra_files : e.id])
+}
+
+output "extra_shas" {
+  value = hello_file.greeting.extra_files == null ? "" : join(",", [for e in hello_file.greeting.extra_files : e.sha256])
+}
+
+output "written_at" {
+  value = try(hello_file.greeting.metadata.written_at, "")
 }

@@ -21,7 +21,6 @@ type polyResource struct {
 
 var (
 	_ resource.Resource                = (*polyResource)(nil)
-	_ resource.ResourceWithModifyPlan  = (*polyResource)(nil)
 	_ resource.ResourceWithImportState = (*polyResource)(nil)
 )
 
@@ -176,57 +175,6 @@ func (r *polyResource) ImportState(ctx context.Context, req resource.ImportState
 		return
 	}
 	resp.State.Raw = v
-}
-
-// ModifyPlan is the default planner. The framework has already marked
-// unconfigured computed attributes unknown; here we apply the schema's plan
-// hints. (Top-level attributes only in M0.)
-func (r *polyResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.Plan.Raw.IsNull() || req.State.Raw.IsNull() {
-		return // destroy or create: nothing to compare against
-	}
-	var plan, state, config map[string]tftypes.Value
-	if err := req.Plan.Raw.As(&plan); err != nil {
-		resp.Diagnostics.AddError("Planning failed", err.Error())
-		return
-	}
-	if err := req.State.Raw.As(&state); err != nil {
-		resp.Diagnostics.AddError("Planning failed", err.Error())
-		return
-	}
-	if err := req.Config.Raw.As(&config); err != nil {
-		resp.Diagnostics.AddError("Planning failed", err.Error())
-		return
-	}
-	changed := false
-	attrs := r.def.wire.GetBlock().GetAttributes()
-	for _, name := range sortedNames(attrs) {
-		hints := attrs[name].GetPlan()
-		pv, sv := plan[name], state[name]
-		if hints.GetUseStateForUnknown() && !pv.IsKnown() && !sv.IsNull() {
-			plan[name] = sv
-			changed = true
-		}
-	}
-	for _, name := range sortedNames(attrs) {
-		if !attrs[name].GetPlan().GetRequiresReplace() {
-			continue
-		}
-		pv, sv := plan[name], state[name]
-		if pv.Equal(sv) {
-			continue
-		}
-		// An unknown planned value only forces replacement when it comes from
-		// configuration (e.g. depends on another resource), not when the
-		// framework is re-computing an unconfigured computed attribute.
-		if !pv.IsKnown() && config[name].IsNull() {
-			continue
-		}
-		resp.RequiresReplace = append(resp.RequiresReplace, path.Root(name))
-	}
-	if changed {
-		resp.Plan.Raw = tftypes.NewValue(r.def.typ, plan)
-	}
 }
 
 // decodeState validates a provider response against the schema.

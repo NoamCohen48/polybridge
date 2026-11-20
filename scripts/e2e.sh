@@ -63,6 +63,67 @@ step "plan after apply is empty (no spurious diffs)"
 [[ "$(plan_code)" == "0" ]] || { cat "$WORK/plan.txt"; die "expected no changes"; }
 ok "no changes"
 
+# ---------------------------------------------------------------- nested attributes
+step "nested: computed values inside nested objects"
+[[ "$(out extra_ids)" == "$FILES/notes.txt" ]] || die "extra_files[0].id: $(out extra_ids)"
+[[ "$(cat "$FILES/notes.txt")" == "first note" ]] || die "companion file not written"
+[[ -n "$(out written_at)" ]] || die "metadata.written_at empty"
+ok "extra_files[0].id and metadata.written_at filled in by the provider"
+XID="$(out extra_ids)"; XSHA="$(out extra_shas)"; WAT="$(out written_at)"
+
+step "nested: change extra_files[0].content -> update in place, id kept"
+X2='extras=[{name="notes.txt",content="second note"}]'
+code=$(plan_code -var "$X2")
+grep -q "updated in-place" "$WORK/plan.txt" && ! grep -q "must be replaced" "$WORK/plan.txt" || { cat "$WORK/plan.txt"; die "expected in-place update"; }
+ok "planned in place"
+tf apply -auto-approve -var "root=$FILES" -var "$X2" > /dev/null
+[[ "$(out extra_ids)" == "$XID" ]] || die "nested id changed (nested use_state_for_unknown broken)"
+[[ "$(out extra_shas)" != "$XSHA" ]] || die "nested sha256 not recomputed"
+[[ "$(out written_at)" != "$WAT" ]] || die "metadata.written_at not recomputed"
+[[ "$(cat "$FILES/notes.txt")" == "second note" ]] || die "companion file not updated"
+ok "nested id kept; nested sha256 and metadata.written_at recomputed"
+
+step "nested: add a list element -> update in place, not replacement"
+X3='extras=[{name="notes.txt",content="second note"},{name="todo.txt",content="ship M1"}]'
+code=$(plan_code -var "$X3")
+grep -q "updated in-place" "$WORK/plan.txt" && ! grep -q "must be replaced" "$WORK/plan.txt" || { cat "$WORK/plan.txt"; die "adding an element must not replace"; }
+ok "new element with requires_replace field does not force replacement"
+tf apply -auto-approve -var "root=$FILES" -var "$X3" > /dev/null
+[[ "$(cat "$FILES/todo.txt")" == "ship M1" ]] || die "second companion not written"
+ok "second companion file written"
+
+step "nested: rename extra_files[0].name -> requires_replace at depth"
+X4='extras=[{name="renamed-notes.txt",content="second note"},{name="todo.txt",content="ship M1"}]'
+code=$(plan_code -var "$X4")
+grep -q "must be replaced" "$WORK/plan.txt" || { cat "$WORK/plan.txt"; die "nested requires_replace did not force replacement"; }
+grep -q "forces replacement" "$WORK/plan.txt" || { cat "$WORK/plan.txt"; die "plan should mark the nested attribute"; }
+ok "planned as replacement, nested attribute marked"
+tf apply -auto-approve -var "root=$FILES" -var "$X4" > /dev/null
+[[ ! -e "$FILES/notes.txt" && -f "$FILES/renamed-notes.txt" ]] || die "rename did not replace the companion file"
+ok "replaced"
+
+step "nested: change a set element -> update in place"
+A2='acl=[{user="alice",access="rw"},{user="bob",access="rw"}]'
+code=$(plan_code -var "$X4" -var "$A2")
+grep -q "updated in-place" "$WORK/plan.txt" && ! grep -q "must be replaced" "$WORK/plan.txt" || { cat "$WORK/plan.txt"; die "set change should update in place"; }
+tf apply -auto-approve -var "root=$FILES" -var "$X4" -var "$A2" > /dev/null
+ok "set-nested change applied in place"
+
+step "nested: no spurious diffs"
+[[ "$(plan_code -var "$X4" -var "$A2")" == "0" ]] || { cat "$WORK/plan.txt"; die "expected no changes"; }
+ok "no changes after nested updates"
+
+step "nested: companion file deleted outside terraform -> drift"
+rm "$FILES/todo.txt"
+[[ "$(plan_code -var "$X4" -var "$A2")" == "2" ]] || { cat "$WORK/plan.txt"; die "nested drift not detected"; }
+ok "drift in a nested element detected"
+
+step "restore defaults"
+tf apply -auto-approve -var "root=$FILES" > /dev/null
+[[ "$(plan_code)" == "0" ]] || { cat "$WORK/plan.txt"; die "not converged on defaults"; }
+[[ ! -e "$FILES/todo.txt" && ! -e "$FILES/renamed-notes.txt" && -f "$FILES/notes.txt" ]] || die "removed companions not cleaned up: $(ls "$FILES")"
+ok "back to defaults; removed companion files deleted"
+
 # ---------------------------------------------------------------- update
 step "change content: update in place"
 code=$(plan_code -var 'content=updated by terraform')

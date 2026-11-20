@@ -51,6 +51,8 @@ already work.
 | 11-20 | Protocol format | **Switched to protobuf + gRPC.** A `.proto` file gives server stubs in every language from mature tools. PolyBridge maintains **no codegen** of its own. Bonus: stdout is free for logs, and concurrency, cancellation and deadlines are built in |
 | 11-20 | Does the `.proto` depend on resource schemas? | **No, they're decoupled.** Resource values travel as JSON bytes, described by the runtime schema (the same pattern as Terraform's `DynamicValue`) |
 | 11-20 | Hand-written `schema.yaml`? | **Dropped**, because it can drift from code. The code returns its schema through `GetSchema`. That is the single source of truth, in every language |
+| 11-21 | Nested attributes before the SDK? | **Yes.** It changes the protocol's `Schema` message and is the same kind of risk M0 tested. Nested *attributes* only (single/list/set/map); nested *blocks* (legacy syntax) deferred |
+| 11-21 | How to plan nested values | Plan hints become **framework plan modifiers on each attribute**, applied at every depth. The hand-written top-level `ModifyPlan` was removed |
 | 11-20 | Typed access without SDKs | The SDKs derive schema and types from one declaration. The shim validates every child response against the schema at runtime. A schema→proto export for raw-stub languages is a possible later helper, not core |
 
 ---
@@ -118,9 +120,15 @@ transport          gRPC on the unix socket the shim gives you
   - Sets are JSON arrays.
   - Responses (state) must be fully known. The shim checks each response against the schema (types, unknown
     attribute names) and reports violations naming the resource and attribute.
-- **Schema message:** attributes carry a structured `Type` (primitive, list, set, map, object), the flags
-  `required`, `optional`, `computed`, `sensitive` and `deprecated`, a description, and plan hints
-  (`requires_replace`, `use_state_for_unknown`).
+- **Schema message:** each attribute is *either* a structured `Type` (primitive, list, set, map, object) *or*
+  `nested` attributes (SINGLE, LIST, SET or MAP nesting, where every inner attribute has its own flags). Attributes
+  carry the flags `required`, `optional`, `computed`, `sensitive` and `deprecated`, a description, and plan hints
+  (`requires_replace`, `use_state_for_unknown`), at any depth.
+- **Plan hint rules at depth:**
+  - `requires_replace` inside a list or map element only fires when an *existing* element changes. Adding an
+    element is an in-place update.
+  - Hints inside set-nested attributes are rejected with a clear error, because set elements have no identity.
+    Put the hint on the set itself.
 - **Errors:** domain problems come back as `diagnostics` (severity, summary, detail, attribute path). A gRPC error
   status means the child crashed or broke the protocol, and is shown as an error diagnostic.
 
@@ -279,7 +287,8 @@ Real plan output for a content change:
     This makes the schema cache (M2) less urgent than expected.
 
 **Known limitations, carried into M1**
-- The default planner handles top-level attributes only. Nested attributes and blocks aren't in the schema yet.
+- ~~The default planner handles top-level attributes only. Nested attributes aren't in the schema yet.~~ Done
+  2026-11-21 (see below). Nested *blocks* are still not supported.
 - Unknown values inside sets are reported by index; Terraform addresses set elements by value.
 - Environment is fully inherited. The allowlist (FR-RUN-6) is still to do.
 - No schema cache, no embedded manifest, no `release`. The shim is found through `dev_overrides` and
@@ -292,3 +301,39 @@ Real plan output for a content change:
 **Next (M1):** Python SDK (decorators, schema from type hints, typed models, unknown handling), nested attributes,
 validators, `polybridge` CLI (`init`, `dev`, `schema`), a Pulumi "Any Terraform Provider" check, and unit tests for
 the shim packages.
+
+
+### 2026-11-21: nested attributes, plan hints at every depth
+
+**Protocol:** `Attribute` now has `oneof kind { Type type; NestedAttributes nested; }`. `NestedAttributes` has a
+nesting mode (SINGLE, LIST, SET, MAP) and its own attribute map. `buf breaking` flags the move of `type` into a
+oneof. It is wire-compatible, and accepted because the protocol is a pre-1.0 draft.
+
+**Shim:**
+- `internal/schema` builds nested attributes recursively for resources, data sources and provider config.
+- Each attribute gets framework plan modifiers from its hints, so the framework applies them at every depth. The
+  top-level `ModifyPlan` is gone.
+- Schema errors name the full path, e.g. `rules[*].port: required cannot be combined with optional or computed`.
+
+**Bug found in terraform-plugin-framework, worked around:** the framework's `UseStateForUnknown` only skips when
+the *whole resource* has no state. In a newly added list element it plans `null` for computed values such as `id`,
+which the provider then can't fill in. Apply failed with `element 1 is null`. PolyBridge now uses its own modifier
+(`useState`), which leaves the value unknown when the attribute has no prior value. There's a regression test for
+it.
+
+**e2e, now 29 checks on OpenTofu 1.13.9 and Terraform 1.17.2.** The example gained `metadata` (single, with a
+computed `written_at`), `extra_files` (list, `name` requires_replace, `id` use_state_for_unknown) and `acl` (set).
+New checks:
+
+| Scenario | Shows |
+|---|---|
+| Computed values inside nested objects | `extra_files[0].id`, `metadata.written_at` filled by the provider |
+| Change `extra_files[0].content` | In-place; nested `id` kept; nested `sha256` and `written_at` recomputed |
+| Add a second list element | In-place, **not** a replacement, even though `name` has requires_replace |
+| Rename `extra_files[0].name` | Replacement, with `# forces replacement` on the nested attribute |
+| Change a set element | In-place update |
+| Plan after nested updates | Empty (no spurious diffs from sets or nested values) |
+| Companion file deleted outside Terraform | Drift detected inside a nested element |
+
+**Unit tests:** nested schema shapes and types, framework `ValidateImplementation` on generated schemas, every
+rejection rule with its path, `existsInState`, and the `useState` regression.

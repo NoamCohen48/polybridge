@@ -42,6 +42,61 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type NestedAttributes_Nesting int32
+
+const (
+	NestedAttributes_NESTING_UNSPECIFIED NestedAttributes_Nesting = 0
+	NestedAttributes_NESTING_SINGLE      NestedAttributes_Nesting = 1 // one object
+	NestedAttributes_NESTING_LIST        NestedAttributes_Nesting = 2 // ordered list of objects
+	NestedAttributes_NESTING_SET         NestedAttributes_Nesting = 3 // unordered set of objects (plan hints not allowed inside)
+	NestedAttributes_NESTING_MAP         NestedAttributes_Nesting = 4 // map of string -> object
+)
+
+// Enum value maps for NestedAttributes_Nesting.
+var (
+	NestedAttributes_Nesting_name = map[int32]string{
+		0: "NESTING_UNSPECIFIED",
+		1: "NESTING_SINGLE",
+		2: "NESTING_LIST",
+		3: "NESTING_SET",
+		4: "NESTING_MAP",
+	}
+	NestedAttributes_Nesting_value = map[string]int32{
+		"NESTING_UNSPECIFIED": 0,
+		"NESTING_SINGLE":      1,
+		"NESTING_LIST":        2,
+		"NESTING_SET":         3,
+		"NESTING_MAP":         4,
+	}
+)
+
+func (x NestedAttributes_Nesting) Enum() *NestedAttributes_Nesting {
+	p := new(NestedAttributes_Nesting)
+	*p = x
+	return p
+}
+
+func (x NestedAttributes_Nesting) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NestedAttributes_Nesting) Descriptor() protoreflect.EnumDescriptor {
+	return file_polybridge_v1_provider_proto_enumTypes[0].Descriptor()
+}
+
+func (NestedAttributes_Nesting) Type() protoreflect.EnumType {
+	return &file_polybridge_v1_provider_proto_enumTypes[0]
+}
+
+func (x NestedAttributes_Nesting) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NestedAttributes_Nesting.Descriptor instead.
+func (NestedAttributes_Nesting) EnumDescriptor() ([]byte, []int) {
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{7, 0}
+}
+
 type Type_Primitive int32
 
 const (
@@ -78,11 +133,11 @@ func (x Type_Primitive) String() string {
 }
 
 func (Type_Primitive) Descriptor() protoreflect.EnumDescriptor {
-	return file_polybridge_v1_provider_proto_enumTypes[0].Descriptor()
+	return file_polybridge_v1_provider_proto_enumTypes[1].Descriptor()
 }
 
 func (Type_Primitive) Type() protoreflect.EnumType {
-	return &file_polybridge_v1_provider_proto_enumTypes[0]
+	return &file_polybridge_v1_provider_proto_enumTypes[1]
 }
 
 func (x Type_Primitive) Number() protoreflect.EnumNumber {
@@ -91,7 +146,7 @@ func (x Type_Primitive) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Type_Primitive.Descriptor instead.
 func (Type_Primitive) EnumDescriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{8, 0}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{9, 0}
 }
 
 type Diagnostic_Severity int32
@@ -127,11 +182,11 @@ func (x Diagnostic_Severity) String() string {
 }
 
 func (Diagnostic_Severity) Descriptor() protoreflect.EnumDescriptor {
-	return file_polybridge_v1_provider_proto_enumTypes[1].Descriptor()
+	return file_polybridge_v1_provider_proto_enumTypes[2].Descriptor()
 }
 
 func (Diagnostic_Severity) Type() protoreflect.EnumType {
-	return &file_polybridge_v1_provider_proto_enumTypes[1]
+	return &file_polybridge_v1_provider_proto_enumTypes[2]
 }
 
 func (x Diagnostic_Severity) Number() protoreflect.EnumNumber {
@@ -140,7 +195,7 @@ func (x Diagnostic_Severity) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Diagnostic_Severity.Descriptor instead.
 func (Diagnostic_Severity) EnumDescriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{10, 0}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{11, 0}
 }
 
 type GetSchemaRequest struct {
@@ -469,15 +524,19 @@ func (x *Block) GetAttributes() map[string]*Attribute {
 }
 
 type Attribute struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Type               *Type                  `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
-	Description        string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
-	Required           bool                   `protobuf:"varint,3,opt,name=required,proto3" json:"required,omitempty"`
-	Optional           bool                   `protobuf:"varint,4,opt,name=optional,proto3" json:"optional,omitempty"`
-	Computed           bool                   `protobuf:"varint,5,opt,name=computed,proto3" json:"computed,omitempty"`
-	Sensitive          bool                   `protobuf:"varint,6,opt,name=sensitive,proto3" json:"sensitive,omitempty"`
-	DeprecationMessage string                 `protobuf:"bytes,7,opt,name=deprecation_message,json=deprecationMessage,proto3" json:"deprecation_message,omitempty"`
-	Plan               *PlanHints             `protobuf:"bytes,8,opt,name=plan,proto3" json:"plan,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Kind:
+	//
+	//	*Attribute_Type
+	//	*Attribute_Nested
+	Kind               isAttribute_Kind `protobuf_oneof:"kind"`
+	Description        string           `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	Required           bool             `protobuf:"varint,3,opt,name=required,proto3" json:"required,omitempty"`
+	Optional           bool             `protobuf:"varint,4,opt,name=optional,proto3" json:"optional,omitempty"`
+	Computed           bool             `protobuf:"varint,5,opt,name=computed,proto3" json:"computed,omitempty"`
+	Sensitive          bool             `protobuf:"varint,6,opt,name=sensitive,proto3" json:"sensitive,omitempty"`
+	DeprecationMessage string           `protobuf:"bytes,7,opt,name=deprecation_message,json=deprecationMessage,proto3" json:"deprecation_message,omitempty"`
+	Plan               *PlanHints       `protobuf:"bytes,8,opt,name=plan,proto3" json:"plan,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -512,9 +571,27 @@ func (*Attribute) Descriptor() ([]byte, []int) {
 	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{6}
 }
 
+func (x *Attribute) GetKind() isAttribute_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return nil
+}
+
 func (x *Attribute) GetType() *Type {
 	if x != nil {
-		return x.Type
+		if x, ok := x.Kind.(*Attribute_Type); ok {
+			return x.Type
+		}
+	}
+	return nil
+}
+
+func (x *Attribute) GetNested() *NestedAttributes {
+	if x != nil {
+		if x, ok := x.Kind.(*Attribute_Nested); ok {
+			return x.Nested
+		}
 	}
 	return nil
 }
@@ -568,10 +645,83 @@ func (x *Attribute) GetPlan() *PlanHints {
 	return nil
 }
 
-// Declarative planning behaviour, applied by the shim's default planner.
+type isAttribute_Kind interface {
+	isAttribute_Kind()
+}
+
+type Attribute_Type struct {
+	// A value of a single type. Inner fields of objects have no flags of their own.
+	Type *Type `protobuf:"bytes,1,opt,name=type,proto3,oneof"`
+}
+
+type Attribute_Nested struct {
+	// Nested attributes: each inner attribute has its own flags and plan hints.
+	Nested *NestedAttributes `protobuf:"bytes,9,opt,name=nested,proto3,oneof"`
+}
+
+func (*Attribute_Type) isAttribute_Kind() {}
+
+func (*Attribute_Nested) isAttribute_Kind() {}
+
+// Nested attributes, e.g. `rules = [{ port = 80, protocol = "tcp" }]`.
+type NestedAttributes struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Nesting       NestedAttributes_Nesting `protobuf:"varint,1,opt,name=nesting,proto3,enum=polybridge.v1.NestedAttributes_Nesting" json:"nesting,omitempty"`
+	Attributes    map[string]*Attribute    `protobuf:"bytes,2,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NestedAttributes) Reset() {
+	*x = NestedAttributes{}
+	mi := &file_polybridge_v1_provider_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NestedAttributes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NestedAttributes) ProtoMessage() {}
+
+func (x *NestedAttributes) ProtoReflect() protoreflect.Message {
+	mi := &file_polybridge_v1_provider_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NestedAttributes.ProtoReflect.Descriptor instead.
+func (*NestedAttributes) Descriptor() ([]byte, []int) {
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *NestedAttributes) GetNesting() NestedAttributes_Nesting {
+	if x != nil {
+		return x.Nesting
+	}
+	return NestedAttributes_NESTING_UNSPECIFIED
+}
+
+func (x *NestedAttributes) GetAttributes() map[string]*Attribute {
+	if x != nil {
+		return x.Attributes
+	}
+	return nil
+}
+
+// Declarative planning behaviour, applied by the shim at every nesting level.
 type PlanHints struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Changing this attribute destroys and recreates the resource.
+	// Changing this attribute destroys and recreates the resource. Inside list or
+	// map nested attributes, adding a new element does not trigger replacement;
+	// changing the attribute in an existing element does.
 	RequiresReplace bool `protobuf:"varint,1,opt,name=requires_replace,json=requiresReplace,proto3" json:"requires_replace,omitempty"`
 	// For computed attributes: keep the prior state value during updates
 	// instead of marking it unknown (e.g. stable IDs).
@@ -582,7 +732,7 @@ type PlanHints struct {
 
 func (x *PlanHints) Reset() {
 	*x = PlanHints{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[7]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -594,7 +744,7 @@ func (x *PlanHints) String() string {
 func (*PlanHints) ProtoMessage() {}
 
 func (x *PlanHints) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[7]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -607,7 +757,7 @@ func (x *PlanHints) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanHints.ProtoReflect.Descriptor instead.
 func (*PlanHints) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{7}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PlanHints) GetRequiresReplace() bool {
@@ -640,7 +790,7 @@ type Type struct {
 
 func (x *Type) Reset() {
 	*x = Type{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[8]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -652,7 +802,7 @@ func (x *Type) String() string {
 func (*Type) ProtoMessage() {}
 
 func (x *Type) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[8]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -665,7 +815,7 @@ func (x *Type) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Type.ProtoReflect.Descriptor instead.
 func (*Type) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{8}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Type) GetKind() isType_Kind {
@@ -764,7 +914,7 @@ type Path struct {
 
 func (x *Path) Reset() {
 	*x = Path{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[9]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -776,7 +926,7 @@ func (x *Path) String() string {
 func (*Path) ProtoMessage() {}
 
 func (x *Path) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[9]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -789,7 +939,7 @@ func (x *Path) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Path.ProtoReflect.Descriptor instead.
 func (*Path) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{9}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Path) GetSteps() []*Path_Step {
@@ -812,7 +962,7 @@ type Diagnostic struct {
 
 func (x *Diagnostic) Reset() {
 	*x = Diagnostic{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[10]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -824,7 +974,7 @@ func (x *Diagnostic) String() string {
 func (*Diagnostic) ProtoMessage() {}
 
 func (x *Diagnostic) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[10]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -837,7 +987,7 @@ func (x *Diagnostic) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Diagnostic.ProtoReflect.Descriptor instead.
 func (*Diagnostic) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{10}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Diagnostic) GetSeverity() Diagnostic_Severity {
@@ -879,7 +1029,7 @@ type ConfigureProviderRequest struct {
 
 func (x *ConfigureProviderRequest) Reset() {
 	*x = ConfigureProviderRequest{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[11]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -891,7 +1041,7 @@ func (x *ConfigureProviderRequest) String() string {
 func (*ConfigureProviderRequest) ProtoMessage() {}
 
 func (x *ConfigureProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[11]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -904,7 +1054,7 @@ func (x *ConfigureProviderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigureProviderRequest.ProtoReflect.Descriptor instead.
 func (*ConfigureProviderRequest) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{11}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ConfigureProviderRequest) GetConfig() []byte {
@@ -937,7 +1087,7 @@ type ConfigureProviderResponse struct {
 
 func (x *ConfigureProviderResponse) Reset() {
 	*x = ConfigureProviderResponse{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[12]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -949,7 +1099,7 @@ func (x *ConfigureProviderResponse) String() string {
 func (*ConfigureProviderResponse) ProtoMessage() {}
 
 func (x *ConfigureProviderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[12]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -962,7 +1112,7 @@ func (x *ConfigureProviderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigureProviderResponse.ProtoReflect.Descriptor instead.
 func (*ConfigureProviderResponse) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{12}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ConfigureProviderResponse) GetDiagnostics() []*Diagnostic {
@@ -984,7 +1134,7 @@ type CreateResourceRequest struct {
 
 func (x *CreateResourceRequest) Reset() {
 	*x = CreateResourceRequest{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[13]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -996,7 +1146,7 @@ func (x *CreateResourceRequest) String() string {
 func (*CreateResourceRequest) ProtoMessage() {}
 
 func (x *CreateResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[13]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1009,7 +1159,7 @@ func (x *CreateResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateResourceRequest.ProtoReflect.Descriptor instead.
 func (*CreateResourceRequest) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{13}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CreateResourceRequest) GetType() string {
@@ -1050,7 +1200,7 @@ type CreateResourceResponse struct {
 
 func (x *CreateResourceResponse) Reset() {
 	*x = CreateResourceResponse{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[14]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1062,7 +1212,7 @@ func (x *CreateResourceResponse) String() string {
 func (*CreateResourceResponse) ProtoMessage() {}
 
 func (x *CreateResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[14]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1075,7 +1225,7 @@ func (x *CreateResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateResourceResponse.ProtoReflect.Descriptor instead.
 func (*CreateResourceResponse) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{14}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CreateResourceResponse) GetState() []byte {
@@ -1102,7 +1252,7 @@ type ReadResourceRequest struct {
 
 func (x *ReadResourceRequest) Reset() {
 	*x = ReadResourceRequest{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[15]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1114,7 +1264,7 @@ func (x *ReadResourceRequest) String() string {
 func (*ReadResourceRequest) ProtoMessage() {}
 
 func (x *ReadResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[15]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1127,7 +1277,7 @@ func (x *ReadResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadResourceRequest.ProtoReflect.Descriptor instead.
 func (*ReadResourceRequest) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{15}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ReadResourceRequest) GetType() string {
@@ -1156,7 +1306,7 @@ type ReadResourceResponse struct {
 
 func (x *ReadResourceResponse) Reset() {
 	*x = ReadResourceResponse{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[16]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1168,7 +1318,7 @@ func (x *ReadResourceResponse) String() string {
 func (*ReadResourceResponse) ProtoMessage() {}
 
 func (x *ReadResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[16]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1181,7 +1331,7 @@ func (x *ReadResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadResourceResponse.ProtoReflect.Descriptor instead.
 func (*ReadResourceResponse) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{16}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ReadResourceResponse) GetNotFound() bool {
@@ -1218,7 +1368,7 @@ type UpdateResourceRequest struct {
 
 func (x *UpdateResourceRequest) Reset() {
 	*x = UpdateResourceRequest{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[17]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1230,7 +1380,7 @@ func (x *UpdateResourceRequest) String() string {
 func (*UpdateResourceRequest) ProtoMessage() {}
 
 func (x *UpdateResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[17]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1243,7 +1393,7 @@ func (x *UpdateResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateResourceRequest.ProtoReflect.Descriptor instead.
 func (*UpdateResourceRequest) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{17}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UpdateResourceRequest) GetType() string {
@@ -1291,7 +1441,7 @@ type UpdateResourceResponse struct {
 
 func (x *UpdateResourceResponse) Reset() {
 	*x = UpdateResourceResponse{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[18]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1303,7 +1453,7 @@ func (x *UpdateResourceResponse) String() string {
 func (*UpdateResourceResponse) ProtoMessage() {}
 
 func (x *UpdateResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[18]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1316,7 +1466,7 @@ func (x *UpdateResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateResourceResponse.ProtoReflect.Descriptor instead.
 func (*UpdateResourceResponse) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{18}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpdateResourceResponse) GetState() []byte {
@@ -1343,7 +1493,7 @@ type DeleteResourceRequest struct {
 
 func (x *DeleteResourceRequest) Reset() {
 	*x = DeleteResourceRequest{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[19]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1355,7 +1505,7 @@ func (x *DeleteResourceRequest) String() string {
 func (*DeleteResourceRequest) ProtoMessage() {}
 
 func (x *DeleteResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[19]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1368,7 +1518,7 @@ func (x *DeleteResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteResourceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteResourceRequest) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{19}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DeleteResourceRequest) GetType() string {
@@ -1394,7 +1544,7 @@ type DeleteResourceResponse struct {
 
 func (x *DeleteResourceResponse) Reset() {
 	*x = DeleteResourceResponse{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[20]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1406,7 +1556,7 @@ func (x *DeleteResourceResponse) String() string {
 func (*DeleteResourceResponse) ProtoMessage() {}
 
 func (x *DeleteResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[20]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1419,7 +1569,7 @@ func (x *DeleteResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteResourceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteResourceResponse) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{20}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DeleteResourceResponse) GetDiagnostics() []*Diagnostic {
@@ -1439,7 +1589,7 @@ type ImportResourceRequest struct {
 
 func (x *ImportResourceRequest) Reset() {
 	*x = ImportResourceRequest{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[21]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1451,7 +1601,7 @@ func (x *ImportResourceRequest) String() string {
 func (*ImportResourceRequest) ProtoMessage() {}
 
 func (x *ImportResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[21]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1464,7 +1614,7 @@ func (x *ImportResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportResourceRequest.ProtoReflect.Descriptor instead.
 func (*ImportResourceRequest) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{21}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ImportResourceRequest) GetType() string {
@@ -1492,7 +1642,7 @@ type ImportResourceResponse struct {
 
 func (x *ImportResourceResponse) Reset() {
 	*x = ImportResourceResponse{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[22]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1504,7 +1654,7 @@ func (x *ImportResourceResponse) String() string {
 func (*ImportResourceResponse) ProtoMessage() {}
 
 func (x *ImportResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[22]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1517,7 +1667,7 @@ func (x *ImportResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportResourceResponse.ProtoReflect.Descriptor instead.
 func (*ImportResourceResponse) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{22}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ImportResourceResponse) GetState() []byte {
@@ -1545,7 +1695,7 @@ type ReadDataSourceRequest struct {
 
 func (x *ReadDataSourceRequest) Reset() {
 	*x = ReadDataSourceRequest{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[23]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1557,7 +1707,7 @@ func (x *ReadDataSourceRequest) String() string {
 func (*ReadDataSourceRequest) ProtoMessage() {}
 
 func (x *ReadDataSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[23]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1570,7 +1720,7 @@ func (x *ReadDataSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadDataSourceRequest.ProtoReflect.Descriptor instead.
 func (*ReadDataSourceRequest) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{23}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ReadDataSourceRequest) GetType() string {
@@ -1604,7 +1754,7 @@ type ReadDataSourceResponse struct {
 
 func (x *ReadDataSourceResponse) Reset() {
 	*x = ReadDataSourceResponse{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[24]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1616,7 +1766,7 @@ func (x *ReadDataSourceResponse) String() string {
 func (*ReadDataSourceResponse) ProtoMessage() {}
 
 func (x *ReadDataSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[24]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1629,7 +1779,7 @@ func (x *ReadDataSourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadDataSourceResponse.ProtoReflect.Descriptor instead.
 func (*ReadDataSourceResponse) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{24}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ReadDataSourceResponse) GetState() []byte {
@@ -1655,7 +1805,7 @@ type Type_Object struct {
 
 func (x *Type_Object) Reset() {
 	*x = Type_Object{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[28]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1667,7 +1817,7 @@ func (x *Type_Object) String() string {
 func (*Type_Object) ProtoMessage() {}
 
 func (x *Type_Object) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[28]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1680,7 +1830,7 @@ func (x *Type_Object) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Type_Object.ProtoReflect.Descriptor instead.
 func (*Type_Object) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{8, 0}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{9, 0}
 }
 
 func (x *Type_Object) GetAttributes() map[string]*Type {
@@ -1704,7 +1854,7 @@ type Path_Step struct {
 
 func (x *Path_Step) Reset() {
 	*x = Path_Step{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[30]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1716,7 +1866,7 @@ func (x *Path_Step) String() string {
 func (*Path_Step) ProtoMessage() {}
 
 func (x *Path_Step) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[30]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1729,7 +1879,7 @@ func (x *Path_Step) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Path_Step.ProtoReflect.Descriptor instead.
 func (*Path_Step) Descriptor() ([]byte, []int) {
-	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{9, 0}
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{10, 0}
 }
 
 func (x *Path_Step) GetStep() isPath_Step_Step {
@@ -1822,16 +1972,32 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"attributes\x1aW\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.polybridge.v1.AttributeR\x05value:\x028\x01\"\xa7\x02\n" +
-	"\tAttribute\x12'\n" +
-	"\x04type\x18\x01 \x01(\v2\x13.polybridge.v1.TypeR\x04type\x12 \n" +
+	"\x05value\x18\x02 \x01(\v2\x18.polybridge.v1.AttributeR\x05value:\x028\x01\"\xec\x02\n" +
+	"\tAttribute\x12)\n" +
+	"\x04type\x18\x01 \x01(\v2\x13.polybridge.v1.TypeH\x00R\x04type\x129\n" +
+	"\x06nested\x18\t \x01(\v2\x1f.polybridge.v1.NestedAttributesH\x00R\x06nested\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x1a\n" +
 	"\brequired\x18\x03 \x01(\bR\brequired\x12\x1a\n" +
 	"\boptional\x18\x04 \x01(\bR\boptional\x12\x1a\n" +
 	"\bcomputed\x18\x05 \x01(\bR\bcomputed\x12\x1c\n" +
 	"\tsensitive\x18\x06 \x01(\bR\tsensitive\x12/\n" +
 	"\x13deprecation_message\x18\a \x01(\tR\x12deprecationMessage\x12,\n" +
-	"\x04plan\x18\b \x01(\v2\x18.polybridge.v1.PlanHintsR\x04plan\"i\n" +
+	"\x04plan\x18\b \x01(\v2\x18.polybridge.v1.PlanHintsR\x04planB\x06\n" +
+	"\x04kind\"\xeb\x02\n" +
+	"\x10NestedAttributes\x12A\n" +
+	"\anesting\x18\x01 \x01(\x0e2'.polybridge.v1.NestedAttributes.NestingR\anesting\x12O\n" +
+	"\n" +
+	"attributes\x18\x02 \x03(\v2/.polybridge.v1.NestedAttributes.AttributesEntryR\n" +
+	"attributes\x1aW\n" +
+	"\x0fAttributesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.polybridge.v1.AttributeR\x05value:\x028\x01\"j\n" +
+	"\aNesting\x12\x17\n" +
+	"\x13NESTING_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x0eNESTING_SINGLE\x10\x01\x12\x10\n" +
+	"\fNESTING_LIST\x10\x02\x12\x0f\n" +
+	"\vNESTING_SET\x10\x03\x12\x0f\n" +
+	"\vNESTING_MAP\x10\x04\"i\n" +
 	"\tPlanHints\x12)\n" +
 	"\x10requires_replace\x18\x01 \x01(\bR\x0frequiresReplace\x121\n" +
 	"\x15use_state_for_unknown\x18\x02 \x01(\bR\x12useStateForUnknown\"\x93\x04\n" +
@@ -1941,99 +2107,106 @@ func file_polybridge_v1_provider_proto_rawDescGZIP() []byte {
 	return file_polybridge_v1_provider_proto_rawDescData
 }
 
-var file_polybridge_v1_provider_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_polybridge_v1_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_polybridge_v1_provider_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_polybridge_v1_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_polybridge_v1_provider_proto_goTypes = []any{
-	(Type_Primitive)(0),               // 0: polybridge.v1.Type.Primitive
-	(Diagnostic_Severity)(0),          // 1: polybridge.v1.Diagnostic.Severity
-	(*GetSchemaRequest)(nil),          // 2: polybridge.v1.GetSchemaRequest
-	(*GetSchemaResponse)(nil),         // 3: polybridge.v1.GetSchemaResponse
-	(*Capabilities)(nil),              // 4: polybridge.v1.Capabilities
-	(*Schema)(nil),                    // 5: polybridge.v1.Schema
-	(*ResourceSchema)(nil),            // 6: polybridge.v1.ResourceSchema
-	(*Block)(nil),                     // 7: polybridge.v1.Block
-	(*Attribute)(nil),                 // 8: polybridge.v1.Attribute
-	(*PlanHints)(nil),                 // 9: polybridge.v1.PlanHints
-	(*Type)(nil),                      // 10: polybridge.v1.Type
-	(*Path)(nil),                      // 11: polybridge.v1.Path
-	(*Diagnostic)(nil),                // 12: polybridge.v1.Diagnostic
-	(*ConfigureProviderRequest)(nil),  // 13: polybridge.v1.ConfigureProviderRequest
-	(*ConfigureProviderResponse)(nil), // 14: polybridge.v1.ConfigureProviderResponse
-	(*CreateResourceRequest)(nil),     // 15: polybridge.v1.CreateResourceRequest
-	(*CreateResourceResponse)(nil),    // 16: polybridge.v1.CreateResourceResponse
-	(*ReadResourceRequest)(nil),       // 17: polybridge.v1.ReadResourceRequest
-	(*ReadResourceResponse)(nil),      // 18: polybridge.v1.ReadResourceResponse
-	(*UpdateResourceRequest)(nil),     // 19: polybridge.v1.UpdateResourceRequest
-	(*UpdateResourceResponse)(nil),    // 20: polybridge.v1.UpdateResourceResponse
-	(*DeleteResourceRequest)(nil),     // 21: polybridge.v1.DeleteResourceRequest
-	(*DeleteResourceResponse)(nil),    // 22: polybridge.v1.DeleteResourceResponse
-	(*ImportResourceRequest)(nil),     // 23: polybridge.v1.ImportResourceRequest
-	(*ImportResourceResponse)(nil),    // 24: polybridge.v1.ImportResourceResponse
-	(*ReadDataSourceRequest)(nil),     // 25: polybridge.v1.ReadDataSourceRequest
-	(*ReadDataSourceResponse)(nil),    // 26: polybridge.v1.ReadDataSourceResponse
-	nil,                               // 27: polybridge.v1.Schema.ResourcesEntry
-	nil,                               // 28: polybridge.v1.Schema.DataSourcesEntry
-	nil,                               // 29: polybridge.v1.Block.AttributesEntry
-	(*Type_Object)(nil),               // 30: polybridge.v1.Type.Object
-	nil,                               // 31: polybridge.v1.Type.Object.AttributesEntry
-	(*Path_Step)(nil),                 // 32: polybridge.v1.Path.Step
+	(NestedAttributes_Nesting)(0),     // 0: polybridge.v1.NestedAttributes.Nesting
+	(Type_Primitive)(0),               // 1: polybridge.v1.Type.Primitive
+	(Diagnostic_Severity)(0),          // 2: polybridge.v1.Diagnostic.Severity
+	(*GetSchemaRequest)(nil),          // 3: polybridge.v1.GetSchemaRequest
+	(*GetSchemaResponse)(nil),         // 4: polybridge.v1.GetSchemaResponse
+	(*Capabilities)(nil),              // 5: polybridge.v1.Capabilities
+	(*Schema)(nil),                    // 6: polybridge.v1.Schema
+	(*ResourceSchema)(nil),            // 7: polybridge.v1.ResourceSchema
+	(*Block)(nil),                     // 8: polybridge.v1.Block
+	(*Attribute)(nil),                 // 9: polybridge.v1.Attribute
+	(*NestedAttributes)(nil),          // 10: polybridge.v1.NestedAttributes
+	(*PlanHints)(nil),                 // 11: polybridge.v1.PlanHints
+	(*Type)(nil),                      // 12: polybridge.v1.Type
+	(*Path)(nil),                      // 13: polybridge.v1.Path
+	(*Diagnostic)(nil),                // 14: polybridge.v1.Diagnostic
+	(*ConfigureProviderRequest)(nil),  // 15: polybridge.v1.ConfigureProviderRequest
+	(*ConfigureProviderResponse)(nil), // 16: polybridge.v1.ConfigureProviderResponse
+	(*CreateResourceRequest)(nil),     // 17: polybridge.v1.CreateResourceRequest
+	(*CreateResourceResponse)(nil),    // 18: polybridge.v1.CreateResourceResponse
+	(*ReadResourceRequest)(nil),       // 19: polybridge.v1.ReadResourceRequest
+	(*ReadResourceResponse)(nil),      // 20: polybridge.v1.ReadResourceResponse
+	(*UpdateResourceRequest)(nil),     // 21: polybridge.v1.UpdateResourceRequest
+	(*UpdateResourceResponse)(nil),    // 22: polybridge.v1.UpdateResourceResponse
+	(*DeleteResourceRequest)(nil),     // 23: polybridge.v1.DeleteResourceRequest
+	(*DeleteResourceResponse)(nil),    // 24: polybridge.v1.DeleteResourceResponse
+	(*ImportResourceRequest)(nil),     // 25: polybridge.v1.ImportResourceRequest
+	(*ImportResourceResponse)(nil),    // 26: polybridge.v1.ImportResourceResponse
+	(*ReadDataSourceRequest)(nil),     // 27: polybridge.v1.ReadDataSourceRequest
+	(*ReadDataSourceResponse)(nil),    // 28: polybridge.v1.ReadDataSourceResponse
+	nil,                               // 29: polybridge.v1.Schema.ResourcesEntry
+	nil,                               // 30: polybridge.v1.Schema.DataSourcesEntry
+	nil,                               // 31: polybridge.v1.Block.AttributesEntry
+	nil,                               // 32: polybridge.v1.NestedAttributes.AttributesEntry
+	(*Type_Object)(nil),               // 33: polybridge.v1.Type.Object
+	nil,                               // 34: polybridge.v1.Type.Object.AttributesEntry
+	(*Path_Step)(nil),                 // 35: polybridge.v1.Path.Step
 }
 var file_polybridge_v1_provider_proto_depIdxs = []int32{
-	5,  // 0: polybridge.v1.GetSchemaResponse.schema:type_name -> polybridge.v1.Schema
-	4,  // 1: polybridge.v1.GetSchemaResponse.capabilities:type_name -> polybridge.v1.Capabilities
-	12, // 2: polybridge.v1.GetSchemaResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	7,  // 3: polybridge.v1.Schema.provider:type_name -> polybridge.v1.Block
-	27, // 4: polybridge.v1.Schema.resources:type_name -> polybridge.v1.Schema.ResourcesEntry
-	28, // 5: polybridge.v1.Schema.data_sources:type_name -> polybridge.v1.Schema.DataSourcesEntry
-	7,  // 6: polybridge.v1.ResourceSchema.block:type_name -> polybridge.v1.Block
-	29, // 7: polybridge.v1.Block.attributes:type_name -> polybridge.v1.Block.AttributesEntry
-	10, // 8: polybridge.v1.Attribute.type:type_name -> polybridge.v1.Type
-	9,  // 9: polybridge.v1.Attribute.plan:type_name -> polybridge.v1.PlanHints
-	0,  // 10: polybridge.v1.Type.primitive:type_name -> polybridge.v1.Type.Primitive
-	10, // 11: polybridge.v1.Type.list:type_name -> polybridge.v1.Type
-	10, // 12: polybridge.v1.Type.set:type_name -> polybridge.v1.Type
-	10, // 13: polybridge.v1.Type.map:type_name -> polybridge.v1.Type
-	30, // 14: polybridge.v1.Type.object:type_name -> polybridge.v1.Type.Object
-	32, // 15: polybridge.v1.Path.steps:type_name -> polybridge.v1.Path.Step
-	1,  // 16: polybridge.v1.Diagnostic.severity:type_name -> polybridge.v1.Diagnostic.Severity
-	11, // 17: polybridge.v1.Diagnostic.attribute:type_name -> polybridge.v1.Path
-	11, // 18: polybridge.v1.ConfigureProviderRequest.unknown:type_name -> polybridge.v1.Path
-	12, // 19: polybridge.v1.ConfigureProviderResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	11, // 20: polybridge.v1.CreateResourceRequest.unknown:type_name -> polybridge.v1.Path
-	12, // 21: polybridge.v1.CreateResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	12, // 22: polybridge.v1.ReadResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	11, // 23: polybridge.v1.UpdateResourceRequest.unknown:type_name -> polybridge.v1.Path
-	12, // 24: polybridge.v1.UpdateResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	12, // 25: polybridge.v1.DeleteResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	12, // 26: polybridge.v1.ImportResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	11, // 27: polybridge.v1.ReadDataSourceRequest.unknown:type_name -> polybridge.v1.Path
-	12, // 28: polybridge.v1.ReadDataSourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	6,  // 29: polybridge.v1.Schema.ResourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
-	6,  // 30: polybridge.v1.Schema.DataSourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
-	8,  // 31: polybridge.v1.Block.AttributesEntry.value:type_name -> polybridge.v1.Attribute
-	31, // 32: polybridge.v1.Type.Object.attributes:type_name -> polybridge.v1.Type.Object.AttributesEntry
-	10, // 33: polybridge.v1.Type.Object.AttributesEntry.value:type_name -> polybridge.v1.Type
-	2,  // 34: polybridge.v1.ProviderService.GetSchema:input_type -> polybridge.v1.GetSchemaRequest
-	13, // 35: polybridge.v1.ProviderService.ConfigureProvider:input_type -> polybridge.v1.ConfigureProviderRequest
-	15, // 36: polybridge.v1.ProviderService.CreateResource:input_type -> polybridge.v1.CreateResourceRequest
-	17, // 37: polybridge.v1.ProviderService.ReadResource:input_type -> polybridge.v1.ReadResourceRequest
-	19, // 38: polybridge.v1.ProviderService.UpdateResource:input_type -> polybridge.v1.UpdateResourceRequest
-	21, // 39: polybridge.v1.ProviderService.DeleteResource:input_type -> polybridge.v1.DeleteResourceRequest
-	23, // 40: polybridge.v1.ProviderService.ImportResource:input_type -> polybridge.v1.ImportResourceRequest
-	25, // 41: polybridge.v1.ProviderService.ReadDataSource:input_type -> polybridge.v1.ReadDataSourceRequest
-	3,  // 42: polybridge.v1.ProviderService.GetSchema:output_type -> polybridge.v1.GetSchemaResponse
-	14, // 43: polybridge.v1.ProviderService.ConfigureProvider:output_type -> polybridge.v1.ConfigureProviderResponse
-	16, // 44: polybridge.v1.ProviderService.CreateResource:output_type -> polybridge.v1.CreateResourceResponse
-	18, // 45: polybridge.v1.ProviderService.ReadResource:output_type -> polybridge.v1.ReadResourceResponse
-	20, // 46: polybridge.v1.ProviderService.UpdateResource:output_type -> polybridge.v1.UpdateResourceResponse
-	22, // 47: polybridge.v1.ProviderService.DeleteResource:output_type -> polybridge.v1.DeleteResourceResponse
-	24, // 48: polybridge.v1.ProviderService.ImportResource:output_type -> polybridge.v1.ImportResourceResponse
-	26, // 49: polybridge.v1.ProviderService.ReadDataSource:output_type -> polybridge.v1.ReadDataSourceResponse
-	42, // [42:50] is the sub-list for method output_type
-	34, // [34:42] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	6,  // 0: polybridge.v1.GetSchemaResponse.schema:type_name -> polybridge.v1.Schema
+	5,  // 1: polybridge.v1.GetSchemaResponse.capabilities:type_name -> polybridge.v1.Capabilities
+	14, // 2: polybridge.v1.GetSchemaResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	8,  // 3: polybridge.v1.Schema.provider:type_name -> polybridge.v1.Block
+	29, // 4: polybridge.v1.Schema.resources:type_name -> polybridge.v1.Schema.ResourcesEntry
+	30, // 5: polybridge.v1.Schema.data_sources:type_name -> polybridge.v1.Schema.DataSourcesEntry
+	8,  // 6: polybridge.v1.ResourceSchema.block:type_name -> polybridge.v1.Block
+	31, // 7: polybridge.v1.Block.attributes:type_name -> polybridge.v1.Block.AttributesEntry
+	12, // 8: polybridge.v1.Attribute.type:type_name -> polybridge.v1.Type
+	10, // 9: polybridge.v1.Attribute.nested:type_name -> polybridge.v1.NestedAttributes
+	11, // 10: polybridge.v1.Attribute.plan:type_name -> polybridge.v1.PlanHints
+	0,  // 11: polybridge.v1.NestedAttributes.nesting:type_name -> polybridge.v1.NestedAttributes.Nesting
+	32, // 12: polybridge.v1.NestedAttributes.attributes:type_name -> polybridge.v1.NestedAttributes.AttributesEntry
+	1,  // 13: polybridge.v1.Type.primitive:type_name -> polybridge.v1.Type.Primitive
+	12, // 14: polybridge.v1.Type.list:type_name -> polybridge.v1.Type
+	12, // 15: polybridge.v1.Type.set:type_name -> polybridge.v1.Type
+	12, // 16: polybridge.v1.Type.map:type_name -> polybridge.v1.Type
+	33, // 17: polybridge.v1.Type.object:type_name -> polybridge.v1.Type.Object
+	35, // 18: polybridge.v1.Path.steps:type_name -> polybridge.v1.Path.Step
+	2,  // 19: polybridge.v1.Diagnostic.severity:type_name -> polybridge.v1.Diagnostic.Severity
+	13, // 20: polybridge.v1.Diagnostic.attribute:type_name -> polybridge.v1.Path
+	13, // 21: polybridge.v1.ConfigureProviderRequest.unknown:type_name -> polybridge.v1.Path
+	14, // 22: polybridge.v1.ConfigureProviderResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	13, // 23: polybridge.v1.CreateResourceRequest.unknown:type_name -> polybridge.v1.Path
+	14, // 24: polybridge.v1.CreateResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	14, // 25: polybridge.v1.ReadResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	13, // 26: polybridge.v1.UpdateResourceRequest.unknown:type_name -> polybridge.v1.Path
+	14, // 27: polybridge.v1.UpdateResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	14, // 28: polybridge.v1.DeleteResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	14, // 29: polybridge.v1.ImportResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	13, // 30: polybridge.v1.ReadDataSourceRequest.unknown:type_name -> polybridge.v1.Path
+	14, // 31: polybridge.v1.ReadDataSourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	7,  // 32: polybridge.v1.Schema.ResourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
+	7,  // 33: polybridge.v1.Schema.DataSourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
+	9,  // 34: polybridge.v1.Block.AttributesEntry.value:type_name -> polybridge.v1.Attribute
+	9,  // 35: polybridge.v1.NestedAttributes.AttributesEntry.value:type_name -> polybridge.v1.Attribute
+	34, // 36: polybridge.v1.Type.Object.attributes:type_name -> polybridge.v1.Type.Object.AttributesEntry
+	12, // 37: polybridge.v1.Type.Object.AttributesEntry.value:type_name -> polybridge.v1.Type
+	3,  // 38: polybridge.v1.ProviderService.GetSchema:input_type -> polybridge.v1.GetSchemaRequest
+	15, // 39: polybridge.v1.ProviderService.ConfigureProvider:input_type -> polybridge.v1.ConfigureProviderRequest
+	17, // 40: polybridge.v1.ProviderService.CreateResource:input_type -> polybridge.v1.CreateResourceRequest
+	19, // 41: polybridge.v1.ProviderService.ReadResource:input_type -> polybridge.v1.ReadResourceRequest
+	21, // 42: polybridge.v1.ProviderService.UpdateResource:input_type -> polybridge.v1.UpdateResourceRequest
+	23, // 43: polybridge.v1.ProviderService.DeleteResource:input_type -> polybridge.v1.DeleteResourceRequest
+	25, // 44: polybridge.v1.ProviderService.ImportResource:input_type -> polybridge.v1.ImportResourceRequest
+	27, // 45: polybridge.v1.ProviderService.ReadDataSource:input_type -> polybridge.v1.ReadDataSourceRequest
+	4,  // 46: polybridge.v1.ProviderService.GetSchema:output_type -> polybridge.v1.GetSchemaResponse
+	16, // 47: polybridge.v1.ProviderService.ConfigureProvider:output_type -> polybridge.v1.ConfigureProviderResponse
+	18, // 48: polybridge.v1.ProviderService.CreateResource:output_type -> polybridge.v1.CreateResourceResponse
+	20, // 49: polybridge.v1.ProviderService.ReadResource:output_type -> polybridge.v1.ReadResourceResponse
+	22, // 50: polybridge.v1.ProviderService.UpdateResource:output_type -> polybridge.v1.UpdateResourceResponse
+	24, // 51: polybridge.v1.ProviderService.DeleteResource:output_type -> polybridge.v1.DeleteResourceResponse
+	26, // 52: polybridge.v1.ProviderService.ImportResource:output_type -> polybridge.v1.ImportResourceResponse
+	28, // 53: polybridge.v1.ProviderService.ReadDataSource:output_type -> polybridge.v1.ReadDataSourceResponse
+	46, // [46:54] is the sub-list for method output_type
+	38, // [38:46] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_polybridge_v1_provider_proto_init() }
@@ -2041,14 +2214,18 @@ func file_polybridge_v1_provider_proto_init() {
 	if File_polybridge_v1_provider_proto != nil {
 		return
 	}
-	file_polybridge_v1_provider_proto_msgTypes[8].OneofWrappers = []any{
+	file_polybridge_v1_provider_proto_msgTypes[6].OneofWrappers = []any{
+		(*Attribute_Type)(nil),
+		(*Attribute_Nested)(nil),
+	}
+	file_polybridge_v1_provider_proto_msgTypes[9].OneofWrappers = []any{
 		(*Type_Primitive_)(nil),
 		(*Type_List)(nil),
 		(*Type_Set)(nil),
 		(*Type_Map)(nil),
 		(*Type_Object_)(nil),
 	}
-	file_polybridge_v1_provider_proto_msgTypes[30].OneofWrappers = []any{
+	file_polybridge_v1_provider_proto_msgTypes[32].OneofWrappers = []any{
 		(*Path_Step_Attribute)(nil),
 		(*Path_Step_Key)(nil),
 		(*Path_Step_Index)(nil),
@@ -2058,8 +2235,8 @@ func file_polybridge_v1_provider_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_polybridge_v1_provider_proto_rawDesc), len(file_polybridge_v1_provider_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   31,
+			NumEnums:      3,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
