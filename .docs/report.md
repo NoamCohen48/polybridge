@@ -57,6 +57,7 @@ already work.
 | 11-21 | Python tooling | **uv + ruff** only, `uv_build` backend |
 | 11-21 | Python SDK shape | Resources are `Model` subclasses whose **annotated fields are the schema**. Lifecycle methods run on the data itself: `self` is the plan in `create`, the state in `read`/`delete`. `T \| None` means optional, plain `T` required, `attr()` overrides. `read` signals gone with `raise NotFound()` (not `return None`, which is too easy to do by accident) |
 | 11-24 | Validators: where do they run? | **Two layers.** Common checks (length, pattern, one_of, range, integer, size) and cross-attribute rules (conflicting, required_together, at_least_one_of, exactly_one_of) are **declared in the schema and enforced by the shim** at plan time, so every language gets them with no code and no RPC. Anything else goes to optional `Validate*Config` RPCs (capability `validate_config`) |
+| 11-24 | Defaults | **`default_value` (JSON) on the attribute.** Resources use framework defaults (optional+computed, shown in the plan, at any depth). Provider config has no framework defaults, so the shim fills top-level nulls before validate/configure. Data sources: rejected. In Python, `port: int = 80` *is* the Terraform default |
 | 11-20 | Typed access without SDKs | The SDKs derive schema and types from one declaration. The shim validates every child response against the schema at runtime. A schema→proto export for raw-stub languages is a possible later helper, not core |
 
 ---
@@ -139,6 +140,12 @@ transport          gRPC on the unix socket the shim gives you
   top-level attributes). The shim compiles them into framework validators and rejects a kind that doesn't fit the
   type, bad bounds or a bad regex at start-up. Null and unknown values are skipped, and sensitive values are never
   echoed in messages. Only for configurable attributes.
+- **Defaults:** `Attribute.default_value` holds JSON in the value encoding and must pass the attribute's validators.
+  - Resources, at any depth: the attribute must be optional+computed, and the default becomes a framework default
+    shown in the plan.
+  - Provider config, top-level only: the attribute must be optional, and the shim fills nulls before
+    `ValidateProviderConfig`/`ConfigureProvider`. Unknown values stay unknown.
+  - Data sources: not allowed.
 - **Errors:** domain problems come back as `diagnostics` (severity, summary, detail, attribute path). A gRPC error
   status means the child crashed or broke the protocol, and is shown as an error diagnostic.
 
@@ -392,7 +399,7 @@ class File(Resource):
   test.
 - A no-change plan takes ~0.45 s against ~0.41 s for raw stubs; the SDK import costs ~40 ms over 3 provider starts.
 
-**Not done yet:** validators (done 11-24, below), Terraform-side defaults, a `plan` hook, private state, timeouts, ephemeral resources
+**Not done yet:** validators and Terraform-side defaults (both done 11-24, below), a `plan` hook, private state, timeouts, ephemeral resources
 and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't published.
 
 ### 2026-11-24: validators
@@ -438,3 +445,41 @@ and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't pu
   attributes. Use `validate()` for both.
 - Python `re` and Go RE2 differ; patterns are compiled by the shim, so RE2 rules.
 - Terraform doesn't print the attribute path of a diagnostic as text; it uses it to highlight the source line.
+
+### 2026-11-24: defaults
+
+**Protocol:** `Attribute.default_value`, JSON in the value encoding; empty means no default. Rules by kind:
+- Managed resources: optional+computed, at any depth.
+- Provider config: optional, top-level only.
+- Data sources: not allowed, because a data source returning a value the user didn't configure gets confusing.
+
+**Shim** (`internal/schema/defaults.go`):
+- The JSON is decoded with the strict value codec against the attribute's framework type and checked against the
+  attribute's own validators. A bad default (wrong type, unknown field, null, failing `one_of`) is an error at
+  start-up naming the attribute.
+- Resource defaults become `stringdefault`/`numberdefault`/…/`objectdefault` static defaults, so the plan shows
+  them. Big numbers keep their precision.
+- Provider defaults are applied by `ProviderDefaults.Apply` in `Configure` and `ValidateConfig`.
+- Config rules still see the config as written, so a defaulted attribute counts as "not set". This matches how
+  the framework treats defaults.
+
+**Python SDK:**
+- The value assigned in the class body is the Terraform default: `port: int = 8080`, `tags: dict[str, str] =
+  attr(default={...})`, or a nested model instance. `= None` still means no default.
+- A default makes the field optional, and computed in resources. Each Python instance gets a deep copy.
+- `block()` now knows its kind (resource / data_source / provider) and rejects defaults where Terraform can't
+  honour them, with the field name.
+- Callable defaults (`default=list`) were removed; Terraform defaults are static values.
+
+**Examples / e2e (40 checks, both examples, OpenTofu and Terraform):**
+- `hello_file.encoding` defaults to `"utf-8"` and is shown in state. Setting `utf-16` updates in place (38
+  bytes); unsetting it plans `"utf-16" -> "utf-8"`.
+- The data source gained an optional `encoding` without a default.
+- Provider `mkdirs` defaults to `true`. The raw example reads `bool(cfg.get("mkdirs"))`, so creating a file in a
+  new directory only works if the shim filled in the default. `mkdirs = false` is honoured.
+
+**Limits:**
+- No defaults that depend on other values; use `validate()` or compute the value in `create`.
+- No provider defaults inside nested attributes.
+- Plan modifiers run after defaults, so `requires_replace` on a defaulted attribute replaces the resource when
+  the default changes between provider versions.

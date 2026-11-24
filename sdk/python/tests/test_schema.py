@@ -104,7 +104,7 @@ def test_model_init_rejects_unknown_fields():
 
 def test_attr_default():
     class WithDefault(Model):
-        items: list[str] = attr(optional=True, default=list)
+        items: list[str] = attr(default=["a"])
 
-    assert WithDefault().items == []
-    assert WithDefault().items is not WithDefault().items
+    assert WithDefault().items == ["a"]
+    assert WithDefault().items is not WithDefault().items  # copied, not shared

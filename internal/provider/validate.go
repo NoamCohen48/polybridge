@@ -77,7 +77,12 @@ func (p *polyProvider) ValidateConfig(ctx context.Context, req provider.Validate
 	if err != nil || !built.caps.GetValidateConfig() {
 		return
 	}
-	validate(ctx, p.b, &resp.Diagnostics, "ValidateProviderConfig", req.Config.Raw,
+	raw, err := built.providerDef.Apply(req.Config.Raw)
+	if err != nil {
+		resp.Diagnostics.AddError("Applying provider configuration defaults", err.Error())
+		return
+	}
+	validate(ctx, p.b, &resp.Diagnostics, "ValidateProviderConfig", raw,
 		func(c *child.Child, cfg []byte, unknown []*pbv1.Path) ([]*pbv1.Diagnostic, error) {
 			out, err := c.Client.ValidateProviderConfig(ctx, &pbv1.ValidateProviderConfigRequest{
 				Config: cfg, Unknown: unknown,

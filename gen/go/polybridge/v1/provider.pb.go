@@ -669,7 +669,17 @@ type Attribute struct {
 	// Checks on the configured value, enforced by the shim at validate/plan
 	// time. Null and unknown values are not checked. Only for configurable
 	// (required or optional) attributes.
-	Validators    []*Validator `protobuf:"bytes,10,rep,name=validators,proto3" json:"validators,omitempty"`
+	Validators []*Validator `protobuf:"bytes,10,rep,name=validators,proto3" json:"validators,omitempty"`
+	// The value used when the configuration leaves this attribute null, as JSON
+	// in the value encoding above (empty = no default; JSON null is not allowed).
+	// It must pass the attribute's validators.
+	//   * Managed resources, at any depth: the attribute must be optional AND
+	//     computed. The plan shows the default, so create/update receive it.
+	//   * Provider configuration, top-level attributes only: the attribute must
+	//     be optional. The shim fills it in before ValidateProviderConfig and
+	//     ConfigureProvider.
+	//   * Data sources: not allowed.
+	DefaultValue  []byte `protobuf:"bytes,11,opt,name=default_value,json=defaultValue,proto3" json:"default_value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -781,6 +791,13 @@ func (x *Attribute) GetPlan() *PlanHints {
 func (x *Attribute) GetValidators() []*Validator {
 	if x != nil {
 		return x.Validators
+	}
+	return nil
+}
+
+func (x *Attribute) GetDefaultValue() []byte {
+	if x != nil {
+		return x.DefaultValue
 	}
 	return nil
 }
@@ -2875,7 +2892,7 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"\x10KIND_CONFLICTING\x10\x01\x12\x1a\n" +
 	"\x16KIND_REQUIRED_TOGETHER\x10\x02\x12\x18\n" +
 	"\x14KIND_AT_LEAST_ONE_OF\x10\x03\x12\x17\n" +
-	"\x13KIND_EXACTLY_ONE_OF\x10\x04\"\xa6\x03\n" +
+	"\x13KIND_EXACTLY_ONE_OF\x10\x04\"\xcb\x03\n" +
 	"\tAttribute\x12)\n" +
 	"\x04type\x18\x01 \x01(\v2\x13.polybridge.v1.TypeH\x00R\x04type\x129\n" +
 	"\x06nested\x18\t \x01(\v2\x1f.polybridge.v1.NestedAttributesH\x00R\x06nested\x12 \n" +
@@ -2889,7 +2906,8 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"\n" +
 	"validators\x18\n" +
 	" \x03(\v2\x18.polybridge.v1.ValidatorR\n" +
-	"validatorsB\x06\n" +
+	"validators\x12#\n" +
+	"\rdefault_value\x18\v \x01(\fR\fdefaultValueB\x06\n" +
 	"\x04kind\"\x92\x05\n" +
 	"\tValidator\x129\n" +
 	"\x06length\x18\x01 \x01(\v2\x1f.polybridge.v1.Validator.LengthH\x00R\x06length\x12<\n" +

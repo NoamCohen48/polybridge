@@ -25,6 +25,7 @@ class Config(Model):
     root: str | None = attr(
         description="Directory that relative file paths resolve against. Defaults to the working directory."
     )
+    mkdirs: bool = attr(default=True, description="Create missing parent directories.")
 
 
 app = Provider("hello", config=Config)
@@ -33,6 +34,7 @@ app = Provider("hello", config=Config)
 @app.configure
 def configure(config: Config, ctx) -> None:
     ctx.root = Path(config.root).expanduser().resolve() if config.root else Path.cwd()
+    ctx.mkdirs = config.mkdirs  # True unless set: the shim fills in provider config defaults
 
 
 def resolve(ctx, p: str) -> Path:
@@ -83,6 +85,11 @@ class File(Resource):
         description="File permissions, e.g. 0644.",
     )
     executable: bool | None = attr(description="Shortcut for mode 0755.")
+    encoding: str = attr(
+        default="utf-8",
+        validate=v.one_of("utf-8", "utf-16", "latin-1"),
+        description="Text encoding of the file.",
+    )
 
     def validate(self, ctx) -> None:
         if self.extra_files is Unknown or self.path is Unknown:
@@ -102,7 +109,7 @@ class File(Resource):
     def _write(self, ctx, prior: File | None = None) -> File:
         path = resolve(ctx, self.path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(self.content)
+        path.write_text(self.content, encoding=self.encoding)
         if self.mode or self.executable:
             path.chmod(int(self.mode, 8) if self.mode else 0o755)
         self.id, self.sha256, self.size = str(path), sha256(self.content), path.stat().st_size
@@ -128,6 +135,12 @@ class File(Resource):
                 f"{path} exists. Import it with `terraform import` or choose another path.",
                 attribute="path",
             )
+        if not ctx.mkdirs and not path.parent.is_dir():
+            raise ProviderError(
+                "Directory does not exist",
+                f"{path.parent} does not exist, and the provider has mkdirs = false.",
+                attribute="path",
+            )
         return self._write(ctx)
 
     def read(self, ctx) -> File:
@@ -136,7 +149,7 @@ class File(Resource):
         path = Path(self.id)
         if not path.is_file():
             raise NotFound()
-        self.content = path.read_text()
+        self.content = path.read_text(encoding=self.encoding)
         self.sha256, self.size = sha256(self.content), path.stat().st_size
         for e in self.extra_files or []:
             p = Path(e.id)
@@ -166,6 +179,7 @@ class FileData(DataSource):
     """Reads a local text file."""
 
     path: str
+    encoding: str | None = attr(description="Text encoding; UTF-8 when unset.")  # no defaults in data sources
     content: str = attr(computed=True)
     sha256: str = attr(computed=True)
 
@@ -173,7 +187,7 @@ class FileData(DataSource):
         path = resolve(ctx, self.path)
         if not path.is_file():
             raise ProviderError("File not found", f"No file at {path}.", attribute="path")
-        self.content = path.read_text()
+        self.content = path.read_text(encoding=self.encoding or "utf-8")
         self.sha256 = sha256(self.content)
         return self
 

@@ -103,7 +103,7 @@ class ConfigRule(_message.Message):
     def __init__(self, kind: _Optional[_Union[ConfigRule.Kind, str]] = ..., attributes: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class Attribute(_message.Message):
-    __slots__ = ("type", "nested", "description", "required", "optional", "computed", "sensitive", "deprecation_message", "plan", "validators")
+    __slots__ = ("type", "nested", "description", "required", "optional", "computed", "sensitive", "deprecation_message", "plan", "validators", "default_value")
     TYPE_FIELD_NUMBER: _ClassVar[int]
     NESTED_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
@@ -114,6 +114,7 @@ class Attribute(_message.Message):
     DEPRECATION_MESSAGE_FIELD_NUMBER: _ClassVar[int]
     PLAN_FIELD_NUMBER: _ClassVar[int]
     VALIDATORS_FIELD_NUMBER: _ClassVar[int]
+    DEFAULT_VALUE_FIELD_NUMBER: _ClassVar[int]
     type: Type
     nested: NestedAttributes
     description: str
@@ -124,7 +125,8 @@ class Attribute(_message.Message):
     deprecation_message: str
     plan: PlanHints
     validators: _containers.RepeatedCompositeFieldContainer[Validator]
-    def __init__(self, type: _Optional[_Union[Type, _Mapping]] = ..., nested: _Optional[_Union[NestedAttributes, _Mapping]] = ..., description: _Optional[str] = ..., required: _Optional[bool] = ..., optional: _Optional[bool] = ..., computed: _Optional[bool] = ..., sensitive: _Optional[bool] = ..., deprecation_message: _Optional[str] = ..., plan: _Optional[_Union[PlanHints, _Mapping]] = ..., validators: _Optional[_Iterable[_Union[Validator, _Mapping]]] = ...) -> None: ...
+    default_value: bytes
+    def __init__(self, type: _Optional[_Union[Type, _Mapping]] = ..., nested: _Optional[_Union[NestedAttributes, _Mapping]] = ..., description: _Optional[str] = ..., required: _Optional[bool] = ..., optional: _Optional[bool] = ..., computed: _Optional[bool] = ..., sensitive: _Optional[bool] = ..., deprecation_message: _Optional[str] = ..., plan: _Optional[_Union[PlanHints, _Mapping]] = ..., validators: _Optional[_Iterable[_Union[Validator, _Mapping]]] = ..., default_value: _Optional[bytes] = ...) -> None: ...
 
 class Validator(_message.Message):
     __slots__ = ("length", "pattern", "one_of", "range", "integer", "size")

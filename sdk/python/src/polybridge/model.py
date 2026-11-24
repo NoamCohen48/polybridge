@@ -6,7 +6,9 @@ flags; without it, ``T | None`` means optional and plain ``T`` means required.
 
 from __future__ import annotations
 
+import copy
 import dataclasses
+import json
 import typing
 from decimal import Decimal
 from types import NoneType, UnionType
@@ -78,8 +80,11 @@ def attr(
     - ``requires_replace``: changing the value replaces the resource.
     - ``use_state_for_unknown``: computed values that don't change after
       creation (ids) keep their prior value in plans instead of becoming unknown.
-    - ``default``: the Python value used when constructing the model without
-      this field (not a Terraform default).
+    - ``default``: the Terraform default, used when the configuration leaves
+      the field null; the plan shows it. ``port: int = 80`` is shorthand for
+      ``attr(default=80)``. A field with a default is optional (and, in
+      resources, computed). Also used when constructing the model in Python.
+      Not allowed in data sources, and only on top-level provider config fields.
     - ``validate``: one or more checks from ``polybridge.validators``
       (``length``, ``matches``, ``one_of``, ``between``, ``size``), enforced by
       the shim at plan time. ``int`` fields also get a whole-number check.
@@ -111,9 +116,15 @@ class Field:
     owner: str  # class name, for messages
 
     @property
+    def has_default(self) -> bool:
+        return self.info.default is not None
+
+    @property
     def flags(self) -> tuple[bool, bool, bool]:
         """(required, optional, computed) after inference."""
         i = self.info
+        if self.has_default:
+            return False, True, i.computed
         if i.required is not None or i.optional is not None:
             return bool(i.required), bool(i.optional), i.computed
         if i.computed:
@@ -150,8 +161,7 @@ class Model:
         for name, f in fields.items():
             value = values.get(name, _MISSING)
             if value is _MISSING:
-                d = f.info.default
-                value = d() if callable(d) else d
+                value = copy.deepcopy(f.info.default)
             object.__setattr__(self, name, value)
 
     @classmethod
@@ -277,7 +287,10 @@ def nested_of(tp: Any) -> tuple[int, type[Model]] | None:
     return None
 
 
-def block(model: type[Model]) -> pb.Block:
+Kind = typing.Literal["resource", "data_source", "provider"]
+
+
+def block(model: type[Model], kind: Kind = "resource") -> pb.Block:
     """The root block of a resource, data source or provider config, with its rules."""
     fields = model._fields()
     rules = list(model.__dict__.get("__rules__", ()))
@@ -295,11 +308,32 @@ def block(model: type[Model]) -> pb.Block:
                 raise SchemaError(
                     f"{model.__name__}.__rules__: {n} is computed-only, so it is never configured"
                 )
-    return pb.Block(attributes=_attributes(model), rules=rules)
+    return pb.Block(attributes=_attributes(model, kind, top=True), rules=rules)
 
 
-def _attributes(model: type[Model]) -> dict[str, pb.Attribute]:
-    return {f.name: attribute(f) for f in model._fields().values()}
+def _attributes(model: type[Model], kind: Kind, top: bool) -> dict[str, pb.Attribute]:
+    return {f.name: attribute(f, kind, top) for f in model._fields().values()}
+
+
+def _default(f: Field, kind: Kind, top: bool) -> bytes:
+    """The default as wire JSON, checked against the field's type."""
+    if not f.has_default:
+        return b""
+    where = f"{f.owner}.{f.name}"
+    if f.info.required:
+        raise SchemaError(f"{where}: a field with a default cannot be required")
+    if kind == "data_source":
+        raise SchemaError(f"{where}: data source fields cannot have a default")
+    if kind == "provider" and not top:
+        raise SchemaError(f"{where}: provider config defaults are only supported on top-level fields")
+    if f.info.default is Unknown:
+        raise SchemaError(f"{where}: the default cannot be Unknown")
+    from .codec import ValueError_, _encode  # codec imports this module
+
+    try:
+        return json.dumps(_encode(f.tp, f.info.default, ()), separators=(",", ":")).encode()
+    except ValueError_ as e:
+        raise SchemaError(f"{where}: invalid default {f.info.default!r}: {e.message}") from None
 
 
 def _validators(f: Field, nested: bool) -> list[pb.Validator]:
@@ -332,9 +366,12 @@ def _type_name(tp: Any) -> str:
     return getattr(tp, "__name__", None) or str(tp)
 
 
-def attribute(f: Field) -> pb.Attribute:
+def attribute(f: Field, kind: Kind = "resource", top: bool = True) -> pb.Attribute:
     req, opt, comp = f.flags
     i = f.info
+    default = _default(f, kind, top)
+    if default and kind == "resource":
+        comp = True  # Terraform requires computed for attributes with a default
     common = dict(
         required=req,
         optional=opt,
@@ -343,6 +380,7 @@ def attribute(f: Field) -> pb.Attribute:
         description=i.description,
         deprecation_message=i.deprecated,
         plan=pb.PlanHints(requires_replace=i.requires_replace, use_state_for_unknown=i.use_state_for_unknown),
+        default_value=default,
     )
     where = f"{f.owner}.{f.name}"
     n = nested_of(f.tp)
@@ -355,6 +393,7 @@ def attribute(f: Field) -> pb.Attribute:
                 "and provider config classes, not nested models"
             )
         return pb.Attribute(
-            nested=pb.NestedAttributes(nesting=nesting, attributes=_attributes(model)), **common
+            nested=pb.NestedAttributes(nesting=nesting, attributes=_attributes(model, kind, top=False)),
+            **common,
         )
     return pb.Attribute(type=wire_type(f.tp, where), **common)

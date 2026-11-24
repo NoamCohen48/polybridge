@@ -130,6 +130,21 @@ tf apply -auto-approve -var "root=$FILES" > /dev/null
 [[ ! -e "$FILES/todo.txt" && ! -e "$FILES/renamed-notes.txt" && -f "$FILES/notes.txt" ]] || die "removed companions not cleaned up: $(ls "$FILES")"
 ok "back to defaults; removed companion files deleted"
 
+# ---------------------------------------------------------------- defaults
+step "defaults: resource attribute default shown in the plan and state"
+[[ "$(out encoding)" == "utf-8" ]] || die "encoding default not in state: $(out encoding)"
+ok "encoding = utf-8 without being configured"
+code=$(plan_code -var 'encoding=utf-16')
+grep -q '"utf-8" -> "utf-16"' "$WORK/plan.txt" && grep -q "updated in-place" "$WORK/plan.txt" || { cat "$WORK/plan.txt"; die "expected utf-8 -> utf-16 in place"; }
+tf apply -auto-approve -var "root=$FILES" -var 'encoding=utf-16' > /dev/null
+[[ "$(out size)" == "38" && "$(out read_back)" == "$(printf 'hello from python\n')" ]] || die "utf-16 not applied: size $(out size)"
+ok "set explicitly: file rewritten as UTF-16 (38 bytes), read back through the data source"
+code=$(plan_code)
+grep -q '"utf-16" -> "utf-8"' "$WORK/plan.txt" || { cat "$WORK/plan.txt"; die "removing the setting should plan the default back"; }
+tf apply -auto-approve -var "root=$FILES" > /dev/null
+[[ "$(out size)" == "18" && "$(plan_code)" == "0" ]] || die "not back on the default"
+ok "unset again: plan goes back to the default"
+
 # ---------------------------------------------------------------- update
 step "change content: update in place"
 code=$(plan_code -var 'content=updated by terraform')
@@ -228,9 +243,22 @@ tf apply -auto-approve -var "root=$FILES" "${CUR[@]}" -var 'mode=0600' > "$WORK/
 [[ "$(plan_code "${CUR[@]}" -var 'mode=0600')" == "0" ]] || { cat "$WORK/plan.txt"; die "expected no changes"; }
 ok "mode=0600 applied, no diff afterwards"
 
+step "defaults: provider configuration default (mkdirs = true)"
+tf apply -auto-approve -var "root=$FILES" "${CUR[@]}" -var 'file_name=sub/dir/deep.txt' > "$WORK/apply-deep.txt" || { cat "$WORK/apply-deep.txt"; die "apply into a new directory failed"; }
+[[ -f "$FILES/sub/dir/deep.txt" ]] || die "file not created in a new directory"
+ok "unset mkdirs reached the provider as true"
+set +e
+(cd "$WORK" && "$ENGINE" apply -auto-approve -no-color -var "root=$FILES" "${CUR[@]}" -var 'file_name=other/x.txt' -var 'mkdirs=false' > "$WORK/apply-nodir.txt" 2>&1)
+code=$?
+set -e
+[[ $code -ne 0 ]] && grep -q "Directory does not exist" "$WORK/apply-nodir.txt" || { cat "$WORK/apply-nodir.txt"; die "mkdirs=false should refuse a missing directory"; }
+ok "mkdirs = false honoured"
+CUR+=(-var 'file_name=sub/dir/deep.txt')
+
 # ---------------------------------------------------------------- destroy
 step "destroy"
-tf destroy -auto-approve -var "root=$FILES" -var 'content=updated by terraform' -var 'file_name=renamed.txt' > /dev/null
+tf destroy -auto-approve -var "root=$FILES" "${CUR[@]}" > /dev/null
+rm -r "$FILES/sub"  # directories made by mkdirs are not owned by the resource
 [[ -z "$(ls -A "$FILES")" ]] || die "files left after destroy: $(ls "$FILES")"
 ok "all files removed"
 

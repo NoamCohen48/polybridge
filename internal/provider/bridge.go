@@ -34,6 +34,7 @@ type builtSchema struct {
 	provider    pschema.Schema
 	providerTyp tftypes.Type
 	providerRul []schema.Rule
+	providerDef schema.ProviderDefaults
 	resources   map[string]*resourceDef
 	dataSources map[string]*dataSourceDef
 }
@@ -119,6 +120,9 @@ func build(ctx context.Context, resp *pbv1.GetSchemaResponse) (*builtSchema, err
 	out.provider = ps
 	out.providerTyp = ps.Type().TerraformType(ctx)
 	if out.providerRul, err = schema.Rules(s.GetProvider()); err != nil {
+		return nil, fmt.Errorf("provider configuration: %w", err)
+	}
+	if out.providerDef, err = schema.ProviderDefaultsOf(s.GetProvider(), ps); err != nil {
 		return nil, fmt.Errorf("provider configuration: %w", err)
 	}
 

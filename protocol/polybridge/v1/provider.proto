@@ -131,6 +131,16 @@ message Attribute {
   // time. Null and unknown values are not checked. Only for configurable
   // (required or optional) attributes.
   repeated Validator validators = 10;
+  // The value used when the configuration leaves this attribute null, as JSON
+  // in the value encoding above (empty = no default; JSON null is not allowed).
+  // It must pass the attribute's validators.
+  //   * Managed resources, at any depth: the attribute must be optional AND
+  //     computed. The plan shows the default, so create/update receive it.
+  //   * Provider configuration, top-level attributes only: the attribute must
+  //     be optional. The shim fills it in before ValidateProviderConfig and
+  //     ConfigureProvider.
+  //   * Data sources: not allowed.
+  bytes default_value = 11;
 }
 
 // A declarative check on one attribute's configured value. Each kind applies

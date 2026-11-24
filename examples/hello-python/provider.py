@@ -67,6 +67,8 @@ def nested(nesting, attributes, **flags):
 
 SCHEMA = pb.Schema(
     provider=pb.Block(attributes={
+        "mkdirs": pb.Attribute(type=T(primitive=T.PRIMITIVE_BOOL), optional=True, default_value=b"true",
+                               description="Create missing parent directories."),
         "root": attr(STRING, optional=True,
                      description="Directory that relative file paths resolve against. Defaults to the working directory."),
     }),
@@ -110,6 +112,10 @@ SCHEMA = pb.Schema(
                              validators=[matches(r"^0?[0-7]{3}$", 'must be an octal file mode such as "0644"')]),
                 "executable": attr(T(primitive=T.PRIMITIVE_BOOL), optional=True,
                                    description="Shortcut for mode 0755."),
+                # A default must be optional + computed; the plan shows it.
+                "encoding": pb.Attribute(type=STRING, optional=True, computed=True, default_value=b'"utf-8"',
+                                         validators=[one_of("utf-8", "utf-16", "latin-1")],
+                                         description="Text encoding of the file."),
             }, rules=[
                 pb.ConfigRule(kind=pb.ConfigRule.KIND_CONFLICTING, attributes=["mode", "executable"]),
             ]),
@@ -120,6 +126,7 @@ SCHEMA = pb.Schema(
             description="Reads a local text file.",
             block=pb.Block(attributes={
                 "path": attr(STRING, required=True),
+                "encoding": attr(STRING, optional=True, description="Text encoding; UTF-8 when unset."),
                 "content": attr(STRING, computed=True),
                 "sha256": attr(STRING, computed=True),
             }),
@@ -154,6 +161,7 @@ def is_unknown(unknown, *steps) -> bool:
 class HelloProvider(rpc.ProviderServiceServicer):
     def __init__(self) -> None:
         self.root = Path.cwd()
+        self.mkdirs = True
 
     def resolve(self, p: str) -> Path:
         path = Path(p)
@@ -172,6 +180,7 @@ class HelloProvider(rpc.ProviderServiceServicer):
         cfg = json.loads(request.config or b"{}") or {}
         if cfg.get("root"):
             self.root = Path(cfg["root"]).expanduser().resolve()
+        self.mkdirs = bool(cfg.get("mkdirs"))  # the shim fills in the default (true)
         return pb.ConfigureProviderResponse()
 
     # ---------------------------------------------------------------- validation
@@ -202,7 +211,7 @@ class HelloProvider(rpc.ProviderServiceServicer):
     def _write(self, planned: dict, prior: dict | None = None) -> dict:
         path = self.resolve(planned["path"])
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(planned["content"])
+        path.write_text(planned["content"], encoding=planned["encoding"])
         if planned.get("mode") or planned.get("executable"):
             path.chmod(int(planned["mode"], 8) if planned.get("mode") else 0o755)
         state = {**planned, "id": str(path), "sha256": sha256(planned["content"]),
@@ -231,6 +240,10 @@ class HelloProvider(rpc.ProviderServiceServicer):
             return pb.CreateResourceResponse(diagnostics=[error(
                 "File already exists", f"{path} exists. Import it with `terraform import` or choose another path.",
                 attribute="path")])
+        if not self.mkdirs and not path.parent.is_dir():
+            return pb.CreateResourceResponse(diagnostics=[error(
+                "Directory does not exist", f"{path.parent} does not exist, and the provider has mkdirs = false.",
+                attribute="path")])
         state = self._write(planned)
         return pb.CreateResourceResponse(state=json.dumps(state).encode())
 
@@ -241,7 +254,7 @@ class HelloProvider(rpc.ProviderServiceServicer):
         path = Path(state["id"])
         if not path.is_file():
             return pb.ReadResourceResponse(not_found=True)
-        content = path.read_text()
+        content = path.read_text(encoding=state["encoding"])
         state.update(content=content, sha256=sha256(content), size=path.stat().st_size)
         for e in state.get("extra_files") or []:
             p = Path(e["id"])
@@ -267,7 +280,7 @@ class HelloProvider(rpc.ProviderServiceServicer):
         if not path.is_file():
             return pb.ImportResourceResponse(diagnostics=[error("File not found", f"No file at {path}.")])
         content = path.read_text()
-        state = {"path": request.id, "content": content, "tags": None, "id": str(path),
+        state = {"path": request.id, "content": content, "tags": None, "id": str(path), "encoding": "utf-8",
                  "sha256": sha256(content), "size": path.stat().st_size}
         return pb.ImportResourceResponse(state=json.dumps(state).encode())
 
@@ -279,8 +292,8 @@ class HelloProvider(rpc.ProviderServiceServicer):
         if not path.is_file():
             return pb.ReadDataSourceResponse(diagnostics=[error(
                 "File not found", f"No file at {path}.", attribute="path")])
-        content = path.read_text()
-        out = {"path": cfg["path"], "content": content, "sha256": sha256(content)}
+        content = path.read_text(encoding=cfg.get("encoding") or "utf-8")
+        out = {"path": cfg["path"], "encoding": cfg.get("encoding"), "content": content, "sha256": sha256(content)}
         return pb.ReadDataSourceResponse(state=json.dumps(out).encode())
 
 

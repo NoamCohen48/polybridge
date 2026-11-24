@@ -206,11 +206,13 @@ class Provider:
     # schema -------------------------------------------------------------
 
     def schema(self) -> pb.GetSchemaResponse:
-        s = pb.Schema(provider=block(self.config_model) if self.config_model else pb.Block())
+        s = pb.Schema(provider=block(self.config_model, "provider") if self.config_model else pb.Block())
         for name, cls in self.resources.items():
-            s.resources[name].CopyFrom(pb.ResourceSchema(description=_doc(cls), block=block(cls)))
+            s.resources[name].CopyFrom(pb.ResourceSchema(description=_doc(cls), block=block(cls, "resource")))
         for name, cls in self.data_sources.items():
-            s.data_sources[name].CopyFrom(pb.ResourceSchema(description=_doc(cls), block=block(cls)))
+            s.data_sources[name].CopyFrom(
+                pb.ResourceSchema(description=_doc(cls), block=block(cls, "data_source"))
+            )
         return pb.GetSchemaResponse(
             protocol_version=PROTOCOL_VERSION,
             schema=s,

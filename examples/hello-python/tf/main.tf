@@ -46,8 +46,19 @@ variable "executable" {
   default = null
 }
 
+variable "encoding" {
+  type    = string
+  default = null
+}
+
+variable "mkdirs" {
+  type    = bool
+  default = null
+}
+
 provider "hello" {
-  root = var.root
+  root   = var.root
+  mkdirs = var.mkdirs
 }
 
 resource "hello_file" "greeting" {
@@ -66,10 +77,12 @@ resource "hello_file" "greeting" {
   acl         = var.acl
   mode        = var.mode
   executable  = var.executable
+  encoding    = var.encoding
 }
 
 data "hello_file" "read_back" {
   path       = hello_file.greeting.path
+  encoding   = hello_file.greeting.encoding
   depends_on = [hello_file.greeting]
 }
 
@@ -99,4 +112,8 @@ output "extra_shas" {
 
 output "written_at" {
   value = try(hello_file.greeting.metadata.written_at, "")
+}
+
+output "encoding" {
+  value = hello_file.greeting.encoding
 }

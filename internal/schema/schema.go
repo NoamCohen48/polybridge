@@ -8,6 +8,7 @@ package schema
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -126,6 +127,18 @@ func (s scope) check(a *pbv1.Attribute) error {
 		return fmt.Errorf("attribute %s: plan hints are not supported inside set-nested attributes, "+
 			"because set elements have no stable identity; put requires_replace on the set attribute itself", s.path)
 	}
+	if len(a.GetDefaultValue()) > 0 {
+		switch {
+		case s.kind == kindDataSource:
+			return fmt.Errorf("attribute %s: data source attributes cannot have a default", s.path)
+		case s.kind == kindResource && !(a.Optional && a.Computed):
+			return fmt.Errorf("attribute %s: an attribute with a default must be optional and computed", s.path)
+		case s.kind == kindProvider && strings.ContainsAny(s.path, ".["):
+			return fmt.Errorf("attribute %s: provider configuration defaults are only supported on top-level attributes", s.path)
+		case s.kind == kindProvider && !a.Optional:
+			return fmt.Errorf("attribute %s: an attribute with a default must be optional", s.path)
+		}
+	}
 	if n := a.GetNested(); n != nil && n.Nesting == pbv1.NestedAttributes_NESTING_UNSPECIFIED {
 		return fmt.Errorf("attribute %s: nested.nesting must be SINGLE, LIST, SET or MAP", s.path)
 	}
@@ -161,6 +174,14 @@ func resourceAttrs(in map[string]*pbv1.Attribute, s scope) (map[string]rschema.A
 }
 
 func resourceAttr(a *pbv1.Attribute, s scope) (rschema.Attribute, error) {
+	out, err := resourceAttrBase(a, s)
+	if err != nil || len(a.GetDefaultValue()) == 0 {
+		return out, err
+	}
+	return withDefault(out, a, s)
+}
+
+func resourceAttrBase(a *pbv1.Attribute, s scope) (rschema.Attribute, error) {
 	if err := s.check(a); err != nil {
 		return nil, err
 	}

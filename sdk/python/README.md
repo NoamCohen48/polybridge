@@ -50,6 +50,20 @@ if __name__ == "__main__":
 - `python provider.py --schema` prints the schema.
 - Handlers may be `async def`.
 
+## Defaults
+
+```python
+class Server(Resource):
+    port: int = 8080                          # Terraform default: shown in the plan when not configured
+    tags: dict[str, str] = attr(default={"env": "dev"})
+    zones: list[str] | None = None            # `= None` means no default
+```
+
+- A field with a default is optional, and computed in resources (Terraform requires that).
+- They work at any depth in resources, and on top-level provider config fields (the shim fills them in before
+  `configure`). Data sources can't have defaults.
+- A default must pass the field's own validators.
+
 ## Validation
 
 ```python

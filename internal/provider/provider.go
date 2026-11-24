@@ -40,12 +40,17 @@ func (p *polyProvider) Schema(ctx context.Context, _ provider.SchemaRequest, res
 }
 
 func (p *polyProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
-	c, _, err := p.b.ensure(ctx)
+	c, built, err := p.b.ensure(ctx)
 	if err != nil {
 		resp.Diagnostics.AddError("PolyBridge provider failed to start", err.Error())
 		return
 	}
-	cfg, unknown, err := values.ToJSON(req.Config.Raw)
+	raw, err := built.providerDef.Apply(req.Config.Raw)
+	if err != nil {
+		resp.Diagnostics.AddError("Applying provider configuration defaults", err.Error())
+		return
+	}
+	cfg, unknown, err := values.ToJSON(raw)
 	if err != nil {
 		resp.Diagnostics.AddError("Encoding provider configuration", err.Error())
 		return
