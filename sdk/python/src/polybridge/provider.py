@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import inspect
 import json
 import os
+import re
 import signal
 import sys
 import threading
@@ -13,13 +15,14 @@ import time
 import traceback
 from collections.abc import Callable
 from concurrent import futures
+from datetime import timedelta
 from typing import Any, TypeVar
 
 import grpc
 from google.protobuf import json_format
 
 from .codec import PathT, ValueError_, decode, encode, encode_plan, to_pb_path
-from .model import Model, block
+from .model import Model, SchemaError, block
 from .v1 import provider_pb2 as pb
 from .v1 import provider_pb2_grpc as rpc
 
@@ -77,6 +80,7 @@ class Context:
         object.__setattr__(self, "_shared", {} if shared is None else shared)
         object.__setattr__(self, "_diagnostics", [])
         object.__setattr__(self, "_replace", [])
+        object.__setattr__(self, "_rpc", None)
 
     def __getattr__(self, name: str) -> Any:
         try:
@@ -103,9 +107,17 @@ class Context:
         resource, e.g. ``ctx.requires_replace(("metadata", "owner"))``."""
         self._replace.extend(_path(a) for a in attributes)
 
-    def _request(self) -> Context:
+    def time_remaining(self) -> float | None:
+        """Seconds until this operation's deadline (from the resource's
+        ``__timeouts__`` or the user's ``timeouts`` block), or None if it has
+        none. Long-running handlers should stop waiting once it reaches 0."""
+        return self._rpc.time_remaining() if self._rpc is not None else None
+
+    def _request(self, rpc_context: Any = None) -> Context:
         """A per-request view: shared attributes, separate diagnostics."""
-        return Context(self._shared)
+        ctx = Context(self._shared)
+        object.__setattr__(ctx, "_rpc", rpc_context)
+        return ctx
 
 
 # ---------------------------------------------------------------- resources
@@ -135,6 +147,10 @@ class Resource(Model):
     - ``ctx.private`` (in all of the above): a dict stored with the resource
       but never shown to users, e.g. an etag. Changes made in create, read,
       update and import are saved; plan and delete can only read it.
+    - ``__timeouts__``: optional, e.g. ``Timeouts(create="20m",
+      delete=timedelta(minutes=5))``. Users can change them in a ``timeouts { ... }``
+      block; the call fails once the time is up. Check
+      ``ctx.time_remaining()`` in long waits.
     - ``validate(self, ctx)``: optional custom checks beyond ``attr(validate=...)``
       and ``__rules__``. ``self`` is the configuration as written: computed
       fields are None, and values that depend on other resources are
@@ -171,6 +187,50 @@ class DataSource(Model):
 
 def _supports_import(cls: type[Resource]) -> bool:
     return callable(getattr(cls, "import_", None))
+
+
+Duration = str | timedelta
+
+
+@dataclasses.dataclass(frozen=True)
+class Timeouts:
+    """Default timeouts, set as ``__timeouts__ = Timeouts(create="20m")`` on a
+    Resource. Durations are strings such as ``"90s"``, ``"20m"`` or
+    ``"1h30m"``, or ``timedelta``. Operations left out have no deadline and
+    users can't set one."""
+
+    create: Duration | None = None
+    read: Duration | None = None
+    update: Duration | None = None
+    delete: Duration | None = None
+
+
+def _timeouts_of(cls: type[Resource]) -> pb.Timeouts | None:
+    t = cls.__dict__.get("__timeouts__")
+    if t is None:
+        return None
+    if not isinstance(t, Timeouts):
+        raise SchemaError(f"{cls.__name__}.__timeouts__ must be polybridge.Timeouts(...), got {t!r}")
+    out = pb.Timeouts()
+    for op in ("create", "read", "update", "delete"):
+        d = getattr(t, op)
+        if d is None:
+            continue
+        if isinstance(d, timedelta):
+            if d.total_seconds() <= 0:
+                raise SchemaError(f"{cls.__name__}.__timeouts__.{op} must be positive")
+            d = f"{d.total_seconds():g}s"
+        if not isinstance(d, str) or not _DURATION.fullmatch(d):
+            raise SchemaError(
+                f"{cls.__name__}.__timeouts__.{op}: {d!r} is not a duration such as '90s', '20m' or '1h30m'"
+            )
+        setattr(out, op, d)
+    if not out.ListFields():
+        raise SchemaError(f"{cls.__name__}.__timeouts__: set at least one of create, read, update, delete")
+    return out
+
+
+_DURATION = re.compile(r"(\d+(\.\d+)?(ns|us|µs|ms|s|m|h))+")
 
 
 def _planner_of(cls: type[Resource]) -> Callable[..., Any] | None:
@@ -240,6 +300,7 @@ class Provider:
                     description=_doc(cls),
                     block=block(cls, "resource"),
                     custom_plan=_planner_of(cls) is not None,
+                    timeouts=_timeouts_of(cls),
                 )
             )
         for name, cls in self.data_sources.items():
@@ -375,8 +436,14 @@ class Servicer(rpc.ProviderServiceServicer):
                 ]
             ) from e
 
-    def _handle(self, response_type: type, what: str, body: Callable[[Context], dict[str, Any]]) -> Any:
-        ctx = self.p.ctx._request()
+    def _handle(
+        self,
+        response_type: type,
+        what: str,
+        body: Callable[[Context], dict[str, Any]],
+        rpc_context: Any = None,
+    ) -> Any:
+        ctx = self.p.ctx._request(rpc_context)
         try:
             out = body(ctx)
         except _Failed as e:
@@ -435,7 +502,7 @@ class Servicer(rpc.ProviderServiceServicer):
                 self._call("configure", lambda: self.p._configure(cfg, ctx), ctx)
             return {}
 
-        return self._handle(pb.ConfigureProviderResponse, "configure", body)
+        return self._handle(pb.ConfigureProviderResponse, "configure", body, context)
 
     def CreateResource(self, request, context):
         def body(ctx: Context) -> dict[str, Any]:
@@ -446,7 +513,7 @@ class Servicer(rpc.ProviderServiceServicer):
             out = self._call(what, lambda: plan.create(ctx), ctx)
             return {"state": self._result(cls, out, plan, what), "private": _dump_private(ctx)}
 
-        return self._handle(pb.CreateResourceResponse, "create", body)
+        return self._handle(pb.CreateResourceResponse, "create", body, context)
 
     def ReadResource(self, request, context):
         def body(ctx: Context) -> dict[str, Any]:
@@ -460,7 +527,7 @@ class Servicer(rpc.ProviderServiceServicer):
                 return {"not_found": True}
             return {"state": self._result(cls, out, state, what), "private": _dump_private(ctx)}
 
-        return self._handle(pb.ReadResourceResponse, "read", body)
+        return self._handle(pb.ReadResourceResponse, "read", body, context)
 
     def UpdateResource(self, request, context):
         def body(ctx: Context) -> dict[str, Any]:
@@ -472,7 +539,7 @@ class Servicer(rpc.ProviderServiceServicer):
             out = self._call(what, lambda: plan.update(prior, ctx), ctx)
             return {"state": self._result(cls, out, plan, what), "private": _dump_private(ctx)}
 
-        return self._handle(pb.UpdateResourceResponse, "update", body)
+        return self._handle(pb.UpdateResourceResponse, "update", body, context)
 
     def DeleteResource(self, request, context):
         def body(ctx: Context) -> dict[str, Any]:
@@ -482,7 +549,7 @@ class Servicer(rpc.ProviderServiceServicer):
             self._call(f"{cls.__name__}.delete", lambda: prior.delete(ctx), ctx)
             return {}
 
-        return self._handle(pb.DeleteResourceResponse, "delete", body)
+        return self._handle(pb.DeleteResourceResponse, "delete", body, context)
 
     def ImportResource(self, request, context):
         def body(ctx: Context) -> dict[str, Any]:
@@ -498,7 +565,7 @@ class Servicer(rpc.ProviderServiceServicer):
                 raise ProviderError(f"{what} returned None", "Return the imported object.")
             return {"state": self._result(cls, out, out, what), "private": _dump_private(ctx)}
 
-        return self._handle(pb.ImportResourceResponse, "import", body)
+        return self._handle(pb.ImportResourceResponse, "import", body, context)
 
     def PlanResource(self, request, context):
         def body(ctx: Context) -> dict[str, Any]:
@@ -522,7 +589,7 @@ class Servicer(rpc.ProviderServiceServicer):
                 raise ProviderError(f"{what} returned an invalid value", e.message, e.path) from e
             return {"planned": planned, "unknown": unknown, "requires_replace": ctx._replace}
 
-        return self._handle(pb.PlanResourceResponse, "plan", body)
+        return self._handle(pb.PlanResourceResponse, "plan", body, context)
 
     def _validate(self, cls: type[Model] | None, request: Any, ctx: Context) -> None:
         if _validator_of(cls) is None:
@@ -538,21 +605,21 @@ class Servicer(rpc.ProviderServiceServicer):
             self._validate(self.p.config_model, request, ctx)
             return {}
 
-        return self._handle(pb.ValidateProviderConfigResponse, "validate", body)
+        return self._handle(pb.ValidateProviderConfigResponse, "validate", body, context)
 
     def ValidateResourceConfig(self, request, context):
         def body(ctx: Context) -> dict[str, Any]:
             self._validate(self._resource(request.type), request, ctx)
             return {}
 
-        return self._handle(pb.ValidateResourceConfigResponse, "validate", body)
+        return self._handle(pb.ValidateResourceConfigResponse, "validate", body, context)
 
     def ValidateDataSourceConfig(self, request, context):
         def body(ctx: Context) -> dict[str, Any]:
             self._validate(self._data_source(request.type), request, ctx)
             return {}
 
-        return self._handle(pb.ValidateDataSourceConfigResponse, "validate", body)
+        return self._handle(pb.ValidateDataSourceConfigResponse, "validate", body, context)
 
     def _data_source(self, type_name: str) -> type[DataSource]:
         try:
@@ -568,4 +635,4 @@ class Servicer(rpc.ProviderServiceServicer):
             out = self._call(what, lambda: cfg.read(ctx), ctx)
             return {"state": self._result(cls, out, cfg, what)}
 
-        return self._handle(pb.ReadDataSourceResponse, "read", body)
+        return self._handle(pb.ReadDataSourceResponse, "read", body, context)

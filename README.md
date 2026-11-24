@@ -7,7 +7,7 @@ small gRPC protocol, [`protocol/polybridge/v1/provider.proto`](protocol/polybrid
 declares real, typed resources from `GetSchema`, so users write `hello_file`, not an untyped blob. Any language
 with gRPC support works from the `protoc`-generated stubs.
 
-> Status: **early, not in production.** The shim, the protocol (nested attributes, validators, defaults, a plan hook) and a Python SDK
+> Status: **early, not in production.** The shim, the protocol (nested attributes, validators, defaults, a plan hook, private state, timeouts) and a Python SDK
 > work end to end on OpenTofu and Terraform. Plan and design: [`.docs/report.md`](.docs/report.md).
 
 ## Python in one screen

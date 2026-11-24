@@ -100,6 +100,22 @@ class Firewall(Resource):
   `tags: dict[str, str] = attr(validate_each=v.length(max=64))`. Errors name the element (`tags["env"]`).
 - Use `v.size`, not a bare `size` import: a field called `size` would shadow it inside the class body.
 
+## Timeouts
+
+```python
+class Cluster(Resource):
+    __timeouts__ = Timeouts(create="30m", delete=timedelta(minutes=10))
+
+    def create(self, ctx):
+        while not ready():
+            if ctx.time_remaining() < 5:
+                raise ProviderError("Cluster not ready in time")
+            time.sleep(5)
+```
+
+Users can change them with `timeouts { create = "1h" }`. The shim enforces the deadline; `ctx.time_remaining()`
+lets long waits stop cleanly.
+
 ## Private state
 
 ```python

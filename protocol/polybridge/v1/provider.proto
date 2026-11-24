@@ -99,6 +99,23 @@ message ResourceSchema {
   Block block = 3;
   // The provider implements PlanResource for this type.
   bool custom_plan = 4;
+  // Operations users may limit with a `timeouts { create = "30m" }` block.
+  // Unset: no timeouts block, and operations have no deadline.
+  Timeouts timeouts = 5;
+}
+
+// Default durations in Go syntax ("90s", "20m", "1h30m"). An operation left
+// empty has no deadline and is not configurable. The shim adds a `timeouts`
+// block (so no attribute may be called "timeouts"), checks the durations at
+// plan time, and runs the operation's RPC with a gRPC deadline: providers see
+// the time left and should stop when it passes. The block is never part of the
+// values sent to the provider; the shim keeps it in state itself. The read
+// timeout comes from state, so a changed value applies after the next apply.
+message Timeouts {
+  string create = 1;
+  string read = 2;
+  string update = 3;
+  string delete = 4;
 }
 
 message Block {

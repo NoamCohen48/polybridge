@@ -13,7 +13,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from polybridge import DataSource, Model, NotFound, Provider, ProviderError, Resource, Unknown, attr
+from polybridge import DataSource, Model, NotFound, Provider, ProviderError, Resource, Timeouts, Unknown, attr
 from polybridge import validators as v
 
 
@@ -68,6 +68,8 @@ class File(Resource):
     """A local text file."""
 
     __rules__ = (v.conflicting("mode", "executable"),)
+    # Users can change these in a `timeouts { read = "30s" }` block; the shim enforces them.
+    __timeouts__ = Timeouts(create="2m", read="1m", update="2m", delete="1m")
 
     path: str = attr(requires_replace=True, description="File path. Changing it replaces the file.")
     content: str = attr(description="File contents.")

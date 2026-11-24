@@ -120,9 +120,13 @@ func (d ProviderDefaults) Apply(cfg tftypes.Value) (tftypes.Value, error) {
 	if len(d) == 0 || cfg.IsNull() || !cfg.IsKnown() {
 		return cfg, nil
 	}
-	var attrs map[string]tftypes.Value
-	if err := cfg.As(&attrs); err != nil {
+	var in map[string]tftypes.Value
+	if err := cfg.As(&in); err != nil {
 		return cfg, err
+	}
+	attrs := make(map[string]tftypes.Value, len(in)) // As() hands out cfg's own map: don't modify it
+	for k, v := range in {
+		attrs[k] = v
 	}
 	for name, def := range d {
 		if v, ok := attrs[name]; ok && v.IsNull() {

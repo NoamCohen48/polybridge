@@ -28,15 +28,15 @@ func (r *polyResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 		resp.Diagnostics.AddError("PolyBridge provider failed to start", err.Error())
 		return
 	}
-	prior, _, err := values.ToJSON(req.State.Raw)
+	prior, _, err := values.ToJSON(r.strip(req.State.Raw))
 	if !r.ok(&resp.Diagnostics, "encoding the prior state", err) {
 		return
 	}
-	proposed, proposedUnknown, err := values.ToJSON(req.Plan.Raw)
+	proposed, proposedUnknown, err := values.ToJSON(r.strip(req.Plan.Raw))
 	if !r.ok(&resp.Diagnostics, "encoding the plan", err) {
 		return
 	}
-	cfg, cfgUnknown, err := values.ToJSON(req.Config.Raw)
+	cfg, cfgUnknown, err := values.ToJSON(r.strip(req.Config.Raw))
 	if !r.ok(&resp.Diagnostics, "encoding the configuration", err) {
 		return
 	}
@@ -75,6 +75,7 @@ func (r *polyResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 			fmt.Sprintf("PlanResource for resource %q returned a plan that does not match the schema: %v", r.def.name, err))
 		return
 	}
+	planned = r.attach(planned, req.Plan.Raw)
 	checkFixed(&resp.Diagnostics, r.def, r.def.wire.GetBlock().GetAttributes(), req.Plan.Raw, planned, path.Empty())
 	if resp.Diagnostics.HasError() {
 		return

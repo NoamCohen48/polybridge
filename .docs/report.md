@@ -158,6 +158,11 @@ transport          gRPC on the unix socket the shim gives you
   Create/Read/Update/Import responses may return `optional bytes private` (a JSON value). Unset keeps what is
   stored, empty removes it. The shim keeps it under one framework private-state key, so Terraform stores it in
   state but never shows it.
+- **Timeouts:** `ResourceSchema.timeouts` gives default durations for create/read/update/delete. The shim adds a
+  `timeouts { ... }` block for the declared operations (the name is then reserved), validates durations at plan
+  time and calls the RPC with a gRPC deadline. The block never appears in values sent to the provider; the shim
+  removes it and puts it back into returned state. Read takes its timeout from state, so a changed value applies
+  after the next apply.
 - **Errors:** domain problems come back as `diagnostics` (severity, summary, detail, attribute path). A gRPC error
   status means the child crashed or broke the protocol, and is shown as an error diagnostic.
 
@@ -411,7 +416,7 @@ class File(Resource):
   test.
 - A no-change plan takes ~0.45 s against ~0.41 s for raw stubs; the SDK import costs ~40 ms over 3 provider starts.
 
-**Not done yet:** validators, Terraform-side defaults, the `plan` hook and private state (all done 11-24, below), timeouts, ephemeral resources
+**Not done yet:** validators, Terraform-side defaults, the `plan` hook, private state and timeouts (all done 11-24, below), ephemeral resources
 and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't published.
 
 ### 2026-11-24: validators
@@ -553,4 +558,29 @@ and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't pu
   on drift, that it stops after apply, and that the data is in the state file (base64, twice). 44 checks on both
   engines for both examples.
 - Limit: PlanResource can read private state but not change it.
+
+### 2026-11-24: timeouts
+
+- Protocol: `ResourceSchema.timeouts` (`Timeouts{create, read, update, delete}`, Go duration strings). An empty
+  operation has no deadline and can't be configured.
+- Shim (`internal/schema/timeouts.go`, `internal/provider/timeouts.go`):
+  - Adds a `timeouts` SingleNestedBlock with an optional, validated string per declared operation.
+  - `resourceDef.typ` is now the provider's view (without the block) and `full` the framework's.
+  - `strip` removes the block from every value sent; `attach` puts it back from the plan (create/update), prior
+    state (read) or null (import).
+  - `withTimeout` picks the configured value or the default and sets a context deadline, which gRPC passes to
+    the child. A missed deadline reports `within 1s (timeouts.read)` and suggests a larger value.
+- Found while testing: `tftypes.Value.As` hands out the value's own map. `strip`/`attach` copy it, and
+  `ProviderDefaults.Apply` (from the defaults work) was fixed: it had been writing defaults into the framework's
+  config value. Tests now check that the inputs are unchanged.
+- SDK: `__timeouts__ = Timeouts(create="20m", delete=timedelta(minutes=5))`, a frozen dataclass (a dict would trip
+  ruff's mutable-class-attribute rule in providers, and keyword arguments catch misspelled operations), checked
+  when the schema is built.
+  `ctx.time_remaining()` gives the seconds left (from the gRPC deadline) or None.
+- Examples: all four operations declared. e2e rejects `read_timeout=soon`, stores `read = "1s"` with no diff,
+  then uses the `HELLO_TEST_READ_DELAY=3` hook to show the plan cut off well under 3 s with an error naming
+  `timeouts.read`, then returns to the default. 48 checks on both engines for both examples.
+- Limits: data sources have no timeouts yet. PlanResource and ImportResource run without a deadline. The
+  provider's handler keeps running after the deadline unless it checks `time_remaining()`; only the shim stops
+  waiting.
 

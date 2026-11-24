@@ -38,7 +38,7 @@ func (r *polyResource) ValidateConfig(ctx context.Context, req resource.Validate
 	if !r.caps.GetValidateConfig() {
 		return
 	}
-	validate(ctx, r.b, &resp.Diagnostics, "ValidateResourceConfig ("+r.def.name+")", req.Config.Raw,
+	validate(ctx, r.b, &resp.Diagnostics, "ValidateResourceConfig ("+r.def.name+")", r.strip(req.Config.Raw),
 		func(c *child.Child, cfg []byte, unknown []*pbv1.Path) ([]*pbv1.Diagnostic, error) {
 			out, err := c.Client.ValidateResourceConfig(ctx, &pbv1.ValidateResourceConfigRequest{
 				Type: r.def.name, Config: cfg, Unknown: unknown,

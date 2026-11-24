@@ -277,6 +277,23 @@ set -e
 ok "mkdirs = false honoured"
 CUR+=(-var 'file_name=sub/dir/deep.txt')
 
+# ---------------------------------------------------------------- timeouts
+step "timeouts: the user's timeouts block bounds the provider call"
+plan_fails 'must be a positive duration such as "90s", "30m" or "1h30m", got: "soon"' -var 'read_timeout=soon'
+ok "invalid duration rejected at plan time"
+tf apply -auto-approve -var "root=$FILES" "${CUR[@]}" -var 'read_timeout=1s' > "$WORK/apply-timeout.txt" || { cat "$WORK/apply-timeout.txt"; die "apply with read_timeout failed"; }
+[[ "$(plan_code "${CUR[@]}" -var 'read_timeout=1s')" == "0" ]] || { cat "$WORK/plan.txt"; die "timeouts block caused a diff"; }
+ok "timeouts block stored in state, no diff"
+export HELLO_TEST_READ_DELAY=3
+start=$SECONDS
+plan_fails 'within 1s (timeouts.read)' -var 'read_timeout=1s'
+(( SECONDS - start < 3 + 2 )) || die "plan took $((SECONDS - start))s; the read deadline was not enforced"
+unset HELLO_TEST_READ_DELAY
+ok "slow ReadResource cut off after 1s, error names timeouts.read"
+tf apply -auto-approve -var "root=$FILES" "${CUR[@]}" > /dev/null
+[[ "$(plan_code "${CUR[@]}")" == "0" ]] || { cat "$WORK/plan.txt"; die "not converged after removing the timeout"; }
+ok "back to the provider's default timeout"
+
 # ---------------------------------------------------------------- destroy
 step "destroy"
 tf destroy -auto-approve -var "root=$FILES" "${CUR[@]}" > /dev/null

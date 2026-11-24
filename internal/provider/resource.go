@@ -38,11 +38,13 @@ func (r *polyResource) Create(ctx context.Context, req resource.CreateRequest, r
 		resp.Diagnostics.AddError("PolyBridge provider failed to start", err.Error())
 		return
 	}
-	planned, unknown, err := values.ToJSON(req.Plan.Raw)
+	ctx, cancel, dl := r.withTimeout(ctx, "create", req.Plan.Raw)
+	defer cancel()
+	planned, unknown, err := values.ToJSON(r.strip(req.Plan.Raw))
 	if !r.ok(&resp.Diagnostics, "encoding the plan", err) {
 		return
 	}
-	cfg, _, err := values.ToJSON(req.Config.Raw)
+	cfg, _, err := values.ToJSON(r.strip(req.Config.Raw))
 	if !r.ok(&resp.Diagnostics, "encoding the configuration", err) {
 		return
 	}
@@ -50,14 +52,14 @@ func (r *polyResource) Create(ctx context.Context, req resource.CreateRequest, r
 		Type: r.def.name, Planned: planned, Config: cfg, Unknown: unknown,
 	})
 	if err != nil {
-		resp.Diagnostics.AddError(r.title("CreateResource failed"), rpcError(c, err))
+		resp.Diagnostics.AddError(r.title("CreateResource failed"), r.rpcErr(c, err, dl))
 		return
 	}
 	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, ok := r.decodeState(&resp.Diagnostics, "CreateResource", out.GetState())
+	state, ok := r.decodeState(&resp.Diagnostics, "CreateResource", out.GetState(), req.Plan.Raw)
 	if !ok {
 		return
 	}
@@ -72,7 +74,9 @@ func (r *polyResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 		resp.Diagnostics.AddError("PolyBridge provider failed to start", err.Error())
 		return
 	}
-	state, _, err := values.ToJSON(req.State.Raw)
+	ctx, cancel, dl := r.withTimeout(ctx, "read", req.State.Raw)
+	defer cancel()
+	state, _, err := values.ToJSON(r.strip(req.State.Raw))
 	if !r.ok(&resp.Diagnostics, "encoding the state", err) {
 		return
 	}
@@ -80,7 +84,7 @@ func (r *polyResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 		Type: r.def.name, State: state, Private: getPrivate(ctx, &resp.Diagnostics, req.Private),
 	})
 	if err != nil {
-		resp.Diagnostics.AddError(r.title("ReadResource failed"), rpcError(c, err))
+		resp.Diagnostics.AddError(r.title("ReadResource failed"), r.rpcErr(c, err, dl))
 		return
 	}
 	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
@@ -91,7 +95,7 @@ func (r *polyResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	v, ok := r.decodeState(&resp.Diagnostics, "ReadResource", out.GetState())
+	v, ok := r.decodeState(&resp.Diagnostics, "ReadResource", out.GetState(), req.State.Raw)
 	if !ok {
 		return
 	}
@@ -105,15 +109,17 @@ func (r *polyResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		resp.Diagnostics.AddError("PolyBridge provider failed to start", err.Error())
 		return
 	}
-	prior, _, err := values.ToJSON(req.State.Raw)
+	ctx, cancel, dl := r.withTimeout(ctx, "update", req.Plan.Raw)
+	defer cancel()
+	prior, _, err := values.ToJSON(r.strip(req.State.Raw))
 	if !r.ok(&resp.Diagnostics, "encoding the prior state", err) {
 		return
 	}
-	planned, unknown, err := values.ToJSON(req.Plan.Raw)
+	planned, unknown, err := values.ToJSON(r.strip(req.Plan.Raw))
 	if !r.ok(&resp.Diagnostics, "encoding the plan", err) {
 		return
 	}
-	cfg, _, err := values.ToJSON(req.Config.Raw)
+	cfg, _, err := values.ToJSON(r.strip(req.Config.Raw))
 	if !r.ok(&resp.Diagnostics, "encoding the configuration", err) {
 		return
 	}
@@ -122,14 +128,14 @@ func (r *polyResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		Private: getPrivate(ctx, &resp.Diagnostics, req.Private),
 	})
 	if err != nil {
-		resp.Diagnostics.AddError(r.title("UpdateResource failed"), rpcError(c, err))
+		resp.Diagnostics.AddError(r.title("UpdateResource failed"), r.rpcErr(c, err, dl))
 		return
 	}
 	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, ok := r.decodeState(&resp.Diagnostics, "UpdateResource", out.GetState())
+	state, ok := r.decodeState(&resp.Diagnostics, "UpdateResource", out.GetState(), req.Plan.Raw)
 	if !ok {
 		return
 	}
@@ -144,7 +150,9 @@ func (r *polyResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		resp.Diagnostics.AddError("PolyBridge provider failed to start", err.Error())
 		return
 	}
-	prior, _, err := values.ToJSON(req.State.Raw)
+	ctx, cancel, dl := r.withTimeout(ctx, "delete", req.State.Raw)
+	defer cancel()
+	prior, _, err := values.ToJSON(r.strip(req.State.Raw))
 	if !r.ok(&resp.Diagnostics, "encoding the prior state", err) {
 		return
 	}
@@ -152,7 +160,7 @@ func (r *polyResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		Type: r.def.name, Prior: prior, Private: getPrivate(ctx, &resp.Diagnostics, req.Private),
 	})
 	if err != nil {
-		resp.Diagnostics.AddError(r.title("DeleteResource failed"), rpcError(c, err))
+		resp.Diagnostics.AddError(r.title("DeleteResource failed"), r.rpcErr(c, err, dl))
 		return
 	}
 	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
@@ -178,7 +186,7 @@ func (r *polyResource) ImportState(ctx context.Context, req resource.ImportState
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	v, ok := r.decodeState(&resp.Diagnostics, "ImportResource", out.GetState())
+	v, ok := r.decodeState(&resp.Diagnostics, "ImportResource", out.GetState(), tftypes.Value{})
 	if !ok {
 		return
 	}
@@ -186,15 +194,16 @@ func (r *polyResource) ImportState(ctx context.Context, req resource.ImportState
 	r.setPrivate(ctx, &resp.Diagnostics, resp.Private, "ImportResource", out.Private)
 }
 
-// decodeState validates a provider response against the schema.
-func (r *polyResource) decodeState(diags *diag.Diagnostics, rpc string, data []byte) (tftypes.Value, bool) {
+// decodeState validates a provider response against the schema, and adds the
+// timeouts block from `from` (the plan or prior state).
+func (r *polyResource) decodeState(diags *diag.Diagnostics, rpc string, data []byte, from tftypes.Value) (tftypes.Value, bool) {
 	v, err := values.FromJSON(data, r.def.typ)
 	if err != nil {
 		diags.AddError(r.title("Invalid state returned by the provider"),
 			fmt.Sprintf("%s for resource %q returned a state that does not match the schema: %v", rpc, r.def.name, err))
 		return tftypes.Value{}, false
 	}
-	return v, true
+	return r.attach(v, from), true
 }
 
 // checkPlanKept reports, with a clear message, when the provider changed a

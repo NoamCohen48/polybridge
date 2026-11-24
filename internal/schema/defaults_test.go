@@ -173,6 +173,11 @@ func TestProviderDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var before map[string]tftypes.Value
+	_ = cfg.As(&before)
+	if !before["region"].IsNull() {
+		t.Errorf("Apply modified its input: %v", before["region"])
+	}
 	var m map[string]tftypes.Value
 	_ = got.As(&m)
 	if !m["region"].Equal(tftypes.NewValue(tftypes.String, "eu-west-1")) {

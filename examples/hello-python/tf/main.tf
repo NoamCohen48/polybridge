@@ -64,6 +64,11 @@ variable "owner" {
   default = "platform-team"
 }
 
+variable "read_timeout" {
+  type    = string
+  default = null
+}
+
 variable "mkdirs" {
   type    = bool
   default = null
@@ -88,6 +93,10 @@ resource "hello_file" "greeting" {
   mode        = var.mode
   executable  = var.executable
   encoding    = var.encoding
+
+  timeouts {
+    read = var.read_timeout
+  }
 }
 
 data "hello_file" "read_back" {

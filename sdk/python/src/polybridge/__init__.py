@@ -22,7 +22,7 @@ if __name__ == "__main__":
 from . import validators
 from .codec import Key
 from .model import Model, SchemaError, Unknown, attr
-from .provider import Context, DataSource, NotFound, Provider, ProviderError, Resource
+from .provider import Context, DataSource, NotFound, Provider, ProviderError, Resource, Timeouts
 
 __all__ = [
     "Context",
@@ -34,6 +34,7 @@ __all__ = [
     "ProviderError",
     "Resource",
     "SchemaError",
+    "Timeouts",
     "Unknown",
     "attr",
     "validators",

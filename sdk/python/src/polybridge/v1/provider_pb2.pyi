@@ -58,16 +58,30 @@ class Schema(_message.Message):
     def __init__(self, provider: _Optional[_Union[Block, _Mapping]] = ..., resources: _Optional[_Mapping[str, ResourceSchema]] = ..., data_sources: _Optional[_Mapping[str, ResourceSchema]] = ...) -> None: ...
 
 class ResourceSchema(_message.Message):
-    __slots__ = ("version", "description", "block", "custom_plan")
+    __slots__ = ("version", "description", "block", "custom_plan", "timeouts")
     VERSION_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     BLOCK_FIELD_NUMBER: _ClassVar[int]
     CUSTOM_PLAN_FIELD_NUMBER: _ClassVar[int]
+    TIMEOUTS_FIELD_NUMBER: _ClassVar[int]
     version: int
     description: str
     block: Block
     custom_plan: bool
-    def __init__(self, version: _Optional[int] = ..., description: _Optional[str] = ..., block: _Optional[_Union[Block, _Mapping]] = ..., custom_plan: _Optional[bool] = ...) -> None: ...
+    timeouts: Timeouts
+    def __init__(self, version: _Optional[int] = ..., description: _Optional[str] = ..., block: _Optional[_Union[Block, _Mapping]] = ..., custom_plan: _Optional[bool] = ..., timeouts: _Optional[_Union[Timeouts, _Mapping]] = ...) -> None: ...
+
+class Timeouts(_message.Message):
+    __slots__ = ("create", "read", "update", "delete")
+    CREATE_FIELD_NUMBER: _ClassVar[int]
+    READ_FIELD_NUMBER: _ClassVar[int]
+    UPDATE_FIELD_NUMBER: _ClassVar[int]
+    DELETE_FIELD_NUMBER: _ClassVar[int]
+    create: str
+    read: str
+    update: str
+    delete: str
+    def __init__(self, create: _Optional[str] = ..., read: _Optional[str] = ..., update: _Optional[str] = ..., delete: _Optional[str] = ...) -> None: ...
 
 class Block(_message.Message):
     __slots__ = ("attributes", "rules")

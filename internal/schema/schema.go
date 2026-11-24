@@ -153,12 +153,24 @@ func (s scope) check(a *pbv1.Attribute) error {
 // Resource builds a managed resource schema.
 func Resource(rs *pbv1.ResourceSchema) (rschema.Schema, error) {
 	attrs, err := resourceAttrs(rs.GetBlock().GetAttributes(), scope{kind: kindResource})
-	return rschema.Schema{
+	out := rschema.Schema{
 		Version:             rs.GetVersion(),
 		Description:         rs.GetDescription(),
 		MarkdownDescription: rs.GetDescription(),
 		Attributes:          attrs,
-	}, err
+	}
+	if err != nil || rs.GetTimeouts() == nil {
+		return out, err
+	}
+	defaults, err := TimeoutDefaults(rs.GetTimeouts())
+	if err != nil {
+		return out, err
+	}
+	if _, taken := attrs[TimeoutsName]; taken {
+		return out, fmt.Errorf("attribute %q: the name is reserved for the timeouts block when the resource declares timeouts", TimeoutsName)
+	}
+	out.Blocks = map[string]rschema.Block{TimeoutsName: timeoutsBlock(defaults)}
+	return out, nil
 }
 
 func resourceAttrs(in map[string]*pbv1.Attribute, s scope) (map[string]rschema.Attribute, error) {

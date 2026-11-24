@@ -76,6 +76,8 @@ SCHEMA = pb.Schema(
         "file": pb.ResourceSchema(
             description="A local text file.",
             custom_plan=True,  # the shim calls PlanResource for this type
+            # Users can change these in a `timeouts { read = "30s" }` block; the shim enforces them.
+            timeouts=pb.Timeouts(create="2m", read="1m", update="2m", delete="1m"),
             block=pb.Block(attributes={
                 "path": attr(STRING, required=True, requires_replace=True,
                              description="File path. Changing it replaces the file."),

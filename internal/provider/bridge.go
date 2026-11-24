@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	pschema "github.com/hashicorp/terraform-plugin-framework/provider/schema"
@@ -43,8 +44,11 @@ type resourceDef struct {
 	name   string
 	wire   *pbv1.ResourceSchema
 	schema rschema.Schema
-	typ    tftypes.Object
+	typ    tftypes.Object // what the provider sees: full without the timeouts block
+	full   tftypes.Object // the framework's type
 	rules  []schema.Rule
+	// Default per operation, nil when the resource declares no timeouts.
+	timeouts map[string]time.Duration
 }
 
 type dataSourceDef struct {
@@ -135,7 +139,12 @@ func build(ctx context.Context, resp *pbv1.GetSchemaResponse) (*builtSchema, err
 		if err != nil {
 			return nil, fmt.Errorf("resource %q: %w", name, err)
 		}
-		out.resources[name] = &resourceDef{name: name, wire: rs, schema: fs, typ: fs.Type().TerraformType(ctx).(tftypes.Object), rules: rules}
+		timeouts, err := schema.TimeoutDefaults(rs.GetTimeouts())
+		if err != nil {
+			return nil, fmt.Errorf("resource %q: %w", name, err)
+		}
+		full := fs.Type().TerraformType(ctx).(tftypes.Object)
+		out.resources[name] = &resourceDef{name: name, wire: rs, schema: fs, typ: wireType(full), full: full, rules: rules, timeouts: timeouts}
 	}
 	for name, rs := range s.GetDataSources() {
 		fs, err := schema.DataSource(rs)
