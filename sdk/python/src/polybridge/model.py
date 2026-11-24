@@ -56,6 +56,18 @@ class FieldInfo:
     use_state_for_unknown: bool = False
     default: Any = None
     validators: tuple[pb.Validator, ...] = ()
+    element_validators: tuple[pb.Validator, ...] = ()
+
+
+Checks = pb.Validator | list[pb.Validator] | tuple[pb.Validator, ...]
+
+
+def _checks(arg: str, value: Checks) -> tuple[pb.Validator, ...]:
+    vs = (value,) if isinstance(value, pb.Validator) else tuple(value)
+    for v in vs:
+        if not isinstance(v, pb.Validator):
+            raise TypeError(f"attr({arg}=...) takes polybridge.validators checks, got {v!r}")
+    return vs
 
 
 def attr(
@@ -69,7 +81,8 @@ def attr(
     requires_replace: bool = False,
     use_state_for_unknown: bool = False,
     default: Any = None,
-    validate: pb.Validator | list[pb.Validator] | tuple[pb.Validator, ...] = (),
+    validate: Checks = (),
+    validate_each: Checks = (),
 ) -> Any:
     """Declare Terraform flags for a field.
 
@@ -88,11 +101,11 @@ def attr(
     - ``validate``: one or more checks from ``polybridge.validators``
       (``length``, ``matches``, ``one_of``, ``between``, ``size``), enforced by
       the shim at plan time. ``int`` fields also get a whole-number check.
+    - ``validate_each``: checks on every element of a ``list``, ``set`` or
+      ``dict`` of ``str`` or numbers, e.g. ``tags: dict[str, str] =
+      attr(validate_each=v.length(max=64))``. Errors name the element.
+      ``list[int]`` and friends get the whole-number check on each element.
     """
-    validators = (validate,) if isinstance(validate, pb.Validator) else tuple(validate)
-    for v in validators:
-        if not isinstance(v, pb.Validator):
-            raise TypeError(f"attr(validate=...) takes polybridge.validators checks, got {v!r}")
     return FieldInfo(
         required,
         optional,
@@ -103,7 +116,8 @@ def attr(
         requires_replace,
         use_state_for_unknown,
         default,
-        validators,
+        _checks("validate", validate),
+        _checks("validate_each", validate_each),
     )
 
 
@@ -336,30 +350,49 @@ def _default(f: Field, kind: Kind, top: bool) -> bytes:
         raise SchemaError(f"{where}: invalid default {f.info.default!r}: {e.message}") from None
 
 
-def _validators(f: Field, nested: bool) -> list[pb.Validator]:
-    where = f"{f.owner}.{f.name}"
-    req, opt, _ = f.flags
-    vs = list(f.info.validators)
-    if vs and not (req or opt):
-        raise SchemaError(f"{where}: validators only apply to fields users can set, not computed-only ones")
-    is_number = f.tp in (int, float, Decimal)
-    is_collection = (nested and not is_model(f.tp)) or (not nested and _collection(f.tp) is not None)
+def _check_kinds(where: str, vs: list[pb.Validator], tp: Any, is_collection: bool, what: str) -> None:
+    is_number = tp in (int, float, Decimal)
     for v in vs:
         kind = v.WhichOneof("kind")
         ok = {
-            "length": f.tp is str,
-            "pattern": f.tp is str,
-            "one_of": f.tp is str,
+            "length": tp is str,
+            "pattern": tp is str,
+            "one_of": tp is str,
             "range": is_number,
             "integer": is_number,
             "size": is_collection,
         }.get(kind, False)
         if not ok:
             name = "matches" if kind == "pattern" else "between" if kind == "range" else kind
-            raise SchemaError(f"{where}: {name}() does not apply to {_type_name(f.tp)}")
-    if f.tp is int and (req or opt) and not any(v.WhichOneof("kind") == "integer" for v in vs):
-        vs.insert(0, pb.Validator(integer=pb.Validator.Integer()))
+            raise SchemaError(f"{where}: {name}() does not apply to {what}{_type_name(tp)}")
+
+
+def _with_integer(vs: list[pb.Validator], tp: Any) -> list[pb.Validator]:
+    if tp is int and not any(v.WhichOneof("kind") == "integer" for v in vs):
+        return [pb.Validator(integer=pb.Validator.Integer()), *vs]
     return vs
+
+
+def _validators(f: Field, nested: bool) -> tuple[list[pb.Validator], list[pb.Validator]]:
+    """The field's validators and element validators."""
+    where = f"{f.owner}.{f.name}"
+    req, opt, _ = f.flags
+    vs, evs = list(f.info.validators), list(f.info.element_validators)
+    if (vs or evs) and not (req or opt):
+        raise SchemaError(f"{where}: validators only apply to fields users can set, not computed-only ones")
+    coll = None if nested else _collection(f.tp)
+    _check_kinds(where, vs, f.tp, (nested and not is_model(f.tp)) or coll is not None, "")
+    elem = coll[1] if coll else None
+    if evs:
+        if elem not in (str, int, float, Decimal):
+            raise SchemaError(
+                f"{where}: validate_each applies to lists, sets and dicts of str or numbers, "
+                f"not {_type_name(f.tp)}"
+            )
+        _check_kinds(where, evs, elem, False, "elements of type ")
+    if not (req or opt):
+        return vs, evs
+    return _with_integer(vs, f.tp), _with_integer(evs, elem)
 
 
 def _type_name(tp: Any) -> str:
@@ -384,7 +417,7 @@ def attribute(f: Field, kind: Kind = "resource", top: bool = True) -> pb.Attribu
     )
     where = f"{f.owner}.{f.name}"
     n = nested_of(f.tp)
-    common["validators"] = _validators(f, nested=n is not None)
+    common["validators"], common["element_validators"] = _validators(f, nested=n is not None)
     if n:
         nesting, model = n
         if model.__dict__.get("__rules__"):

@@ -151,6 +151,10 @@ message Attribute {
   //     ConfigureProvider.
   //   * Data sources: not allowed.
   bytes default_value = 11;
+  // Checks on each element of a list, set or map of strings or numbers (not
+  // nested attributes: put validators on their inner attributes). Same rules
+  // as `validators`; failures name the element, e.g. tags["env"].
+  repeated Validator element_validators = 12;
 }
 
 // A declarative check on one attribute's configured value. Each kind applies

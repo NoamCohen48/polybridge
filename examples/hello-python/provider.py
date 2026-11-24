@@ -80,8 +80,10 @@ SCHEMA = pb.Schema(
                 "path": attr(STRING, required=True, requires_replace=True,
                              description="File path. Changing it replaces the file."),
                 "content": attr(STRING, required=True, description="File contents."),
-                "tags": attr(T(map=STRING), optional=True,
-                             description="Free-form tags, kept in state only."),
+                "tags": pb.Attribute(type=T(map=STRING), optional=True,
+                                     # checked on every value: tags["env"] must not contain whitespace
+                                     element_validators=[matches(r"^\S*$", "must not contain whitespace")],
+                                     description="Free-form tags, kept in state only."),
                 "id": attr(STRING, computed=True, use_state_for_unknown=True,
                            description="Absolute path of the file."),
                 "sha256": attr(STRING, computed=True, description="SHA-256 of the contents."),

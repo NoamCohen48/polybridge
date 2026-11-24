@@ -140,7 +140,9 @@ transport          gRPC on the unix socket the shim gives you
   strings, integer, size) and `Block.rules` (conflicting, required_together, at_least_one_of, exactly_one_of on
   top-level attributes). The shim compiles them into framework validators and rejects a kind that doesn't fit the
   type, bad bounds or a bad regex at start-up. Null and unknown values are skipped, and sensitive values are never
-  echoed in messages. Only for configurable attributes.
+  echoed in messages. Only for configurable attributes. `Attribute.element_validators` runs the same string and
+  number kinds on every element of a list, set or map of primitives, reporting at the element (`tags["env"]`,
+  `ports[2]`; set elements as "element of acl").
 - **Defaults:** `Attribute.default_value` holds JSON in the value encoding and must pass the attribute's validators.
   - Resources, at any depth: the attribute must be optional+computed, and the default becomes a framework default
     shown in the plan.
@@ -447,7 +449,7 @@ and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't pu
 - A no-change plan now takes ~0.47 s, up from ~0.45 s, because of the extra `ValidateResourceConfig` round trip.
 
 **Limits:**
-- No per-element validators for primitive collections (`list[str]` items), and rules only cover top-level
+- ~~No per-element validators for primitive collections~~ (added 11-24, `element_validators`). Rules only cover top-level
   attributes. Use `validate()` for both.
 - Python `re` and Go RE2 differ; patterns are compiled by the shim, so RE2 rules.
 - Terraform doesn't print the attribute path of a diagnostic as text; it uses it to highlight the source line.
@@ -523,3 +525,13 @@ and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't pu
 - `requires_replace` can't address set elements; put it on the set.
 - The provider must be configured before planning, as for every other resource RPC. With an unknown provider
   config, the hook sees whatever `configure` made of it.
+
+### 2026-11-24: element validators
+
+- `Attribute.element_validators`: the string and number validator kinds, applied to each element of a list, set
+  or map of strings or numbers. The shim compiles them into one collection check that reports every failing
+  element at its own path. Nested attributes are rejected; their inner attributes have their own validators.
+- SDK: `attr(validate_each=...)`. `list[int]`, `set[int]` and `dict[str, int]` get the whole-number check on
+  each element automatically.
+- Examples: tag values must not contain whitespace. e2e checks `Attribute tags["env"] must not contain
+  whitespace, got: "has space"`. 43 checks on both engines for both examples.

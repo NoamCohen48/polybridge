@@ -96,6 +96,8 @@ class Firewall(Resource):
   time without running your code.
 - `validate()` runs at plan time, before `configure`. Values that depend on other resources are `Unknown`, so skip
   checks on them. `ctx.error()` reports several problems at once; `raise ProviderError` stops at the first.
+- `attr(validate_each=...)` checks every element of a `list`, `set` or `dict` of `str` or numbers:
+  `tags: dict[str, str] = attr(validate_each=v.length(max=64))`. Errors name the element (`tags["env"]`).
 - Use `v.size`, not a bare `size` import: a field called `size` would shadow it inside the class body.
 
 ## Planning

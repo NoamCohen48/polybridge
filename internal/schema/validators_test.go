@@ -281,3 +281,88 @@ func TestReadablePath(t *testing.T) {
 		t.Fatalf("list/map path: %q", got)
 	}
 }
+
+func TestElementValidators(t *testing.T) {
+	each := func(t *pbv1.Type, vs ...*pbv1.Validator) *pbv1.Attribute {
+		return typed(t, func(a *pbv1.Attribute) { a.Optional = true; a.ElementValidators = vs })
+	}
+	listOf := func(e *pbv1.Type) *pbv1.Type { return &pbv1.Type{Kind: &pbv1.Type_List{List: e}} }
+	setOf := func(e *pbv1.Type) *pbv1.Type { return &pbv1.Type{Kind: &pbv1.Type_Set{Set: e}} }
+	mapOf := func(e *pbv1.Type) *pbv1.Type { return &pbv1.Type{Kind: &pbv1.Type_Map{Map: e}} }
+	run := func(a *pbv1.Attribute, v attr.Value) []string {
+		t.Helper()
+		cs, err := compile(a, scope{path: "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var d diag.Diagnostics
+		for _, c := range cs {
+			c.run(path.Root("x"), v, &d)
+		}
+		var out []string
+		for _, e := range d.Errors() {
+			out = append(out, e.Detail())
+		}
+		return out
+	}
+	s := func(xs ...string) []attr.Value {
+		out := make([]attr.Value, len(xs))
+		for i, x := range xs {
+			out[i] = types.StringValue(x)
+		}
+		return out
+	}
+
+	got := run(each(listOf(str), pattern(`^[a-z]+$`, "must be lowercase")),
+		types.ListValueMust(types.StringType, append(s("ok", "BAD"), types.StringUnknown(), types.StringNull())))
+	if want := `Attribute x[1] must be lowercase, got: "BAD"`; len(got) != 1 || got[0] != want {
+		t.Errorf("list: %q, want %q", got, want)
+	}
+
+	got = run(each(mapOf(num), integer(), rng("0", "10")), types.MapValueMust(types.NumberType, map[string]attr.Value{
+		"b": types.NumberValue(big.NewFloat(1.5)), "a": types.NumberValue(big.NewFloat(11)), "c": types.NumberValue(big.NewFloat(3)),
+	}))
+	want := []string{`Attribute x["a"] must be between 0 and 10, got: 11`, `Attribute x["b"] must be a whole number, got: 1.5`}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("map: %q, want %q", got, want)
+	}
+
+	got = run(each(setOf(str), oneOf("r", "w")), types.SetValueMust(types.StringType, s("r", "x")))
+	if want := `Attribute element of x must be one of: "r", "w", got: "x"`; len(got) != 1 || got[0] != want {
+		t.Errorf("set: %q, want %q", got, want)
+	}
+
+	// Collection-level and element checks together.
+	both := each(listOf(str), length(i64(1), nil))
+	both.Validators = []*pbv1.Validator{size(nil, i64(1))}
+	if got := run(both, types.ListValueMust(types.StringType, s("", "a"))); len(got) != 2 {
+		t.Errorf("size + element: %q", got)
+	}
+
+	// Attached to the framework attribute, and schema errors.
+	rs, err := Resource(resourceWith(map[string]*pbv1.Attribute{"x": each(listOf(str), length(i64(1), nil))}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(rs.Attributes["x"].(rschema.ListAttribute).Validators); n != 1 {
+		t.Errorf("list validators attached: %d", n)
+	}
+	for name, tc := range map[string]struct {
+		attr *pbv1.Attribute
+		want string
+	}{
+		"on a string":     {each(str, length(i64(1), nil)), "element validators apply to lists, sets and maps of strings or numbers"},
+		"list of bools":   {each(listOf(boolean), oneOf("a")), "element validators apply to lists"},
+		"list of lists":   {each(listOf(listOf(str)), length(i64(1), nil)), "element validators apply to lists"},
+		"wrong kind":      {each(listOf(num), length(i64(1), nil)), "element validator 0 (length) applies to string elements"},
+		"nested list":     {nested(pbv1.NestedAttributes_NESTING_LIST, map[string]*pbv1.Attribute{"a": typed(str, optional)}, func(a *pbv1.Attribute) { a.Optional = true; a.ElementValidators = []*pbv1.Validator{size(i64(1), nil)} }), "element validators apply to lists"},
+		"bad element arg": {each(listOf(str), pattern(`(`, "")), "element validator 0: pattern"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Resource(resourceWith(map[string]*pbv1.Attribute{"x": tc.attr}))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+}

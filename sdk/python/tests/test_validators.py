@@ -264,3 +264,51 @@ def test_validate_provider_and_async_data_source():
     assert resp.diagnostics[0].summary == "empty query"
     resp = svc.ValidateDataSourceConfig(pb.ValidateDataSourceConfigRequest(type="nope", config=b"{}"), None)
     assert resp.diagnostics[0].summary == "Unknown data source 'nope'"
+
+
+class Tagged(Resource):
+    tags: dict[str, str] | None = attr(validate_each=[length(max=64), matches(r"^\S*$")])
+    ports: list[int] | None = attr(validate=size(max=3), validate_each=between(1, 65535))
+    weights: set[int] | None = None
+    names: list[str] | None = None
+    ids: list[str] = attr(computed=True)
+
+
+def test_element_validators_in_schema():
+    a = attrs(Tagged)
+    assert [v.WhichOneof("kind") for v in a["tags"].element_validators] == ["length", "pattern"]
+    assert [v.WhichOneof("kind") for v in a["ports"].validators] == ["size"]
+    assert [v.WhichOneof("kind") for v in a["ports"].element_validators] == ["integer", "range"]
+    assert [v.WhichOneof("kind") for v in a["weights"].element_validators] == ["integer"]  # automatic
+    assert not a["names"].element_validators
+    assert not a["ids"].element_validators  # computed-only: nothing to check
+
+
+class EachOnStr(Resource):
+    name: str = attr(validate_each=length(max=3))
+
+
+class EachWrongKind(Resource):
+    ports: list[int] = attr(validate_each=one_of("a"))
+
+
+class EachOnModels(Resource):
+    rules: list[Rule] = attr(validate_each=size(max=3))
+
+
+@pytest.mark.parametrize(
+    ("model", "message"),
+    [
+        (EachOnStr, "EachOnStr.name: validate_each applies to lists, sets and dicts .* not str"),
+        (EachWrongKind, r"EachWrongKind.ports: one_of\(\) does not apply to elements of type int"),
+        (EachOnModels, "validate_each applies to lists, sets and dicts of str or numbers"),
+    ],
+)
+def test_element_validator_errors(model, message):
+    with pytest.raises(SchemaError, match=message):
+        block(model)
+
+
+def test_validate_each_takes_only_checks():
+    with pytest.raises(TypeError, match=r"attr\(validate_each=...\)"):
+        attr(validate_each="nope")

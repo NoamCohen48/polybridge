@@ -240,6 +240,8 @@ ok "pattern with a custom message (mode)"
 plan_fails 'must contain at most 5 elements, got: 6' \
   -var "extras=[$(for i in 1 2 3 4 5 6; do printf '{name="x%s.txt",content=""},' $i; done)]"
 ok "size on a list-nested attribute (extra_files)"
+plan_fails 'Attribute tags["env"] must not contain whitespace, got: "has space"' -var 'tags={env="has space",owner="ok"}'
+ok "element validator on each map value, naming the key (tags[\"env\"])"
 
 step "validation: config rule across attributes"
 plan_fails 'Only one of mode, executable may be set' -var 'mode=0600' -var 'executable=true'

@@ -688,9 +688,13 @@ type Attribute struct {
 	//     be optional. The shim fills it in before ValidateProviderConfig and
 	//     ConfigureProvider.
 	//   * Data sources: not allowed.
-	DefaultValue  []byte `protobuf:"bytes,11,opt,name=default_value,json=defaultValue,proto3" json:"default_value,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	DefaultValue []byte `protobuf:"bytes,11,opt,name=default_value,json=defaultValue,proto3" json:"default_value,omitempty"`
+	// Checks on each element of a list, set or map of strings or numbers (not
+	// nested attributes: put validators on their inner attributes). Same rules
+	// as `validators`; failures name the element, e.g. tags["env"].
+	ElementValidators []*Validator `protobuf:"bytes,12,rep,name=element_validators,json=elementValidators,proto3" json:"element_validators,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Attribute) Reset() {
@@ -807,6 +811,13 @@ func (x *Attribute) GetValidators() []*Validator {
 func (x *Attribute) GetDefaultValue() []byte {
 	if x != nil {
 		return x.DefaultValue
+	}
+	return nil
+}
+
+func (x *Attribute) GetElementValidators() []*Validator {
+	if x != nil {
+		return x.ElementValidators
 	}
 	return nil
 }
@@ -3067,7 +3078,7 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"\x10KIND_CONFLICTING\x10\x01\x12\x1a\n" +
 	"\x16KIND_REQUIRED_TOGETHER\x10\x02\x12\x18\n" +
 	"\x14KIND_AT_LEAST_ONE_OF\x10\x03\x12\x17\n" +
-	"\x13KIND_EXACTLY_ONE_OF\x10\x04\"\xcb\x03\n" +
+	"\x13KIND_EXACTLY_ONE_OF\x10\x04\"\x94\x04\n" +
 	"\tAttribute\x12)\n" +
 	"\x04type\x18\x01 \x01(\v2\x13.polybridge.v1.TypeH\x00R\x04type\x129\n" +
 	"\x06nested\x18\t \x01(\v2\x1f.polybridge.v1.NestedAttributesH\x00R\x06nested\x12 \n" +
@@ -3082,7 +3093,8 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"validators\x18\n" +
 	" \x03(\v2\x18.polybridge.v1.ValidatorR\n" +
 	"validators\x12#\n" +
-	"\rdefault_value\x18\v \x01(\fR\fdefaultValueB\x06\n" +
+	"\rdefault_value\x18\v \x01(\fR\fdefaultValue\x12G\n" +
+	"\x12element_validators\x18\f \x03(\v2\x18.polybridge.v1.ValidatorR\x11elementValidatorsB\x06\n" +
 	"\x04kind\"\x92\x05\n" +
 	"\tValidator\x129\n" +
 	"\x06length\x18\x01 \x01(\v2\x1f.polybridge.v1.Validator.LengthH\x00R\x06length\x12<\n" +
@@ -3339,79 +3351,80 @@ var file_polybridge_v1_provider_proto_depIdxs = []int32{
 	13, // 11: polybridge.v1.Attribute.nested:type_name -> polybridge.v1.NestedAttributes
 	14, // 12: polybridge.v1.Attribute.plan:type_name -> polybridge.v1.PlanHints
 	12, // 13: polybridge.v1.Attribute.validators:type_name -> polybridge.v1.Validator
-	43, // 14: polybridge.v1.Validator.length:type_name -> polybridge.v1.Validator.Length
-	44, // 15: polybridge.v1.Validator.pattern:type_name -> polybridge.v1.Validator.Pattern
-	45, // 16: polybridge.v1.Validator.one_of:type_name -> polybridge.v1.Validator.OneOf
-	46, // 17: polybridge.v1.Validator.range:type_name -> polybridge.v1.Validator.Range
-	47, // 18: polybridge.v1.Validator.integer:type_name -> polybridge.v1.Validator.Integer
-	48, // 19: polybridge.v1.Validator.size:type_name -> polybridge.v1.Validator.Size
-	1,  // 20: polybridge.v1.NestedAttributes.nesting:type_name -> polybridge.v1.NestedAttributes.Nesting
-	49, // 21: polybridge.v1.NestedAttributes.attributes:type_name -> polybridge.v1.NestedAttributes.AttributesEntry
-	2,  // 22: polybridge.v1.Type.primitive:type_name -> polybridge.v1.Type.Primitive
-	15, // 23: polybridge.v1.Type.list:type_name -> polybridge.v1.Type
-	15, // 24: polybridge.v1.Type.set:type_name -> polybridge.v1.Type
-	15, // 25: polybridge.v1.Type.map:type_name -> polybridge.v1.Type
-	50, // 26: polybridge.v1.Type.object:type_name -> polybridge.v1.Type.Object
-	52, // 27: polybridge.v1.Path.steps:type_name -> polybridge.v1.Path.Step
-	3,  // 28: polybridge.v1.Diagnostic.severity:type_name -> polybridge.v1.Diagnostic.Severity
-	16, // 29: polybridge.v1.Diagnostic.attribute:type_name -> polybridge.v1.Path
-	16, // 30: polybridge.v1.ConfigureProviderRequest.unknown:type_name -> polybridge.v1.Path
-	17, // 31: polybridge.v1.ConfigureProviderResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	16, // 32: polybridge.v1.CreateResourceRequest.unknown:type_name -> polybridge.v1.Path
-	17, // 33: polybridge.v1.CreateResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	17, // 34: polybridge.v1.ReadResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	16, // 35: polybridge.v1.UpdateResourceRequest.unknown:type_name -> polybridge.v1.Path
-	17, // 36: polybridge.v1.UpdateResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	17, // 37: polybridge.v1.DeleteResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	17, // 38: polybridge.v1.ImportResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	16, // 39: polybridge.v1.ReadDataSourceRequest.unknown:type_name -> polybridge.v1.Path
-	17, // 40: polybridge.v1.ReadDataSourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	16, // 41: polybridge.v1.ValidateProviderConfigRequest.unknown:type_name -> polybridge.v1.Path
-	17, // 42: polybridge.v1.ValidateProviderConfigResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	16, // 43: polybridge.v1.ValidateResourceConfigRequest.unknown:type_name -> polybridge.v1.Path
-	17, // 44: polybridge.v1.ValidateResourceConfigResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	16, // 45: polybridge.v1.ValidateDataSourceConfigRequest.unknown:type_name -> polybridge.v1.Path
-	17, // 46: polybridge.v1.ValidateDataSourceConfigResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	16, // 47: polybridge.v1.PlanResourceRequest.proposed_unknown:type_name -> polybridge.v1.Path
-	16, // 48: polybridge.v1.PlanResourceRequest.config_unknown:type_name -> polybridge.v1.Path
-	16, // 49: polybridge.v1.PlanResourceResponse.unknown:type_name -> polybridge.v1.Path
-	16, // 50: polybridge.v1.PlanResourceResponse.requires_replace:type_name -> polybridge.v1.Path
-	17, // 51: polybridge.v1.PlanResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	8,  // 52: polybridge.v1.Schema.ResourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
-	8,  // 53: polybridge.v1.Schema.DataSourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
-	11, // 54: polybridge.v1.Block.AttributesEntry.value:type_name -> polybridge.v1.Attribute
-	11, // 55: polybridge.v1.NestedAttributes.AttributesEntry.value:type_name -> polybridge.v1.Attribute
-	51, // 56: polybridge.v1.Type.Object.attributes:type_name -> polybridge.v1.Type.Object.AttributesEntry
-	15, // 57: polybridge.v1.Type.Object.AttributesEntry.value:type_name -> polybridge.v1.Type
-	4,  // 58: polybridge.v1.ProviderService.GetSchema:input_type -> polybridge.v1.GetSchemaRequest
-	18, // 59: polybridge.v1.ProviderService.ConfigureProvider:input_type -> polybridge.v1.ConfigureProviderRequest
-	20, // 60: polybridge.v1.ProviderService.CreateResource:input_type -> polybridge.v1.CreateResourceRequest
-	22, // 61: polybridge.v1.ProviderService.ReadResource:input_type -> polybridge.v1.ReadResourceRequest
-	24, // 62: polybridge.v1.ProviderService.UpdateResource:input_type -> polybridge.v1.UpdateResourceRequest
-	26, // 63: polybridge.v1.ProviderService.DeleteResource:input_type -> polybridge.v1.DeleteResourceRequest
-	28, // 64: polybridge.v1.ProviderService.ImportResource:input_type -> polybridge.v1.ImportResourceRequest
-	30, // 65: polybridge.v1.ProviderService.ReadDataSource:input_type -> polybridge.v1.ReadDataSourceRequest
-	32, // 66: polybridge.v1.ProviderService.ValidateProviderConfig:input_type -> polybridge.v1.ValidateProviderConfigRequest
-	34, // 67: polybridge.v1.ProviderService.ValidateResourceConfig:input_type -> polybridge.v1.ValidateResourceConfigRequest
-	36, // 68: polybridge.v1.ProviderService.ValidateDataSourceConfig:input_type -> polybridge.v1.ValidateDataSourceConfigRequest
-	38, // 69: polybridge.v1.ProviderService.PlanResource:input_type -> polybridge.v1.PlanResourceRequest
-	5,  // 70: polybridge.v1.ProviderService.GetSchema:output_type -> polybridge.v1.GetSchemaResponse
-	19, // 71: polybridge.v1.ProviderService.ConfigureProvider:output_type -> polybridge.v1.ConfigureProviderResponse
-	21, // 72: polybridge.v1.ProviderService.CreateResource:output_type -> polybridge.v1.CreateResourceResponse
-	23, // 73: polybridge.v1.ProviderService.ReadResource:output_type -> polybridge.v1.ReadResourceResponse
-	25, // 74: polybridge.v1.ProviderService.UpdateResource:output_type -> polybridge.v1.UpdateResourceResponse
-	27, // 75: polybridge.v1.ProviderService.DeleteResource:output_type -> polybridge.v1.DeleteResourceResponse
-	29, // 76: polybridge.v1.ProviderService.ImportResource:output_type -> polybridge.v1.ImportResourceResponse
-	31, // 77: polybridge.v1.ProviderService.ReadDataSource:output_type -> polybridge.v1.ReadDataSourceResponse
-	33, // 78: polybridge.v1.ProviderService.ValidateProviderConfig:output_type -> polybridge.v1.ValidateProviderConfigResponse
-	35, // 79: polybridge.v1.ProviderService.ValidateResourceConfig:output_type -> polybridge.v1.ValidateResourceConfigResponse
-	37, // 80: polybridge.v1.ProviderService.ValidateDataSourceConfig:output_type -> polybridge.v1.ValidateDataSourceConfigResponse
-	39, // 81: polybridge.v1.ProviderService.PlanResource:output_type -> polybridge.v1.PlanResourceResponse
-	70, // [70:82] is the sub-list for method output_type
-	58, // [58:70] is the sub-list for method input_type
-	58, // [58:58] is the sub-list for extension type_name
-	58, // [58:58] is the sub-list for extension extendee
-	0,  // [0:58] is the sub-list for field type_name
+	12, // 14: polybridge.v1.Attribute.element_validators:type_name -> polybridge.v1.Validator
+	43, // 15: polybridge.v1.Validator.length:type_name -> polybridge.v1.Validator.Length
+	44, // 16: polybridge.v1.Validator.pattern:type_name -> polybridge.v1.Validator.Pattern
+	45, // 17: polybridge.v1.Validator.one_of:type_name -> polybridge.v1.Validator.OneOf
+	46, // 18: polybridge.v1.Validator.range:type_name -> polybridge.v1.Validator.Range
+	47, // 19: polybridge.v1.Validator.integer:type_name -> polybridge.v1.Validator.Integer
+	48, // 20: polybridge.v1.Validator.size:type_name -> polybridge.v1.Validator.Size
+	1,  // 21: polybridge.v1.NestedAttributes.nesting:type_name -> polybridge.v1.NestedAttributes.Nesting
+	49, // 22: polybridge.v1.NestedAttributes.attributes:type_name -> polybridge.v1.NestedAttributes.AttributesEntry
+	2,  // 23: polybridge.v1.Type.primitive:type_name -> polybridge.v1.Type.Primitive
+	15, // 24: polybridge.v1.Type.list:type_name -> polybridge.v1.Type
+	15, // 25: polybridge.v1.Type.set:type_name -> polybridge.v1.Type
+	15, // 26: polybridge.v1.Type.map:type_name -> polybridge.v1.Type
+	50, // 27: polybridge.v1.Type.object:type_name -> polybridge.v1.Type.Object
+	52, // 28: polybridge.v1.Path.steps:type_name -> polybridge.v1.Path.Step
+	3,  // 29: polybridge.v1.Diagnostic.severity:type_name -> polybridge.v1.Diagnostic.Severity
+	16, // 30: polybridge.v1.Diagnostic.attribute:type_name -> polybridge.v1.Path
+	16, // 31: polybridge.v1.ConfigureProviderRequest.unknown:type_name -> polybridge.v1.Path
+	17, // 32: polybridge.v1.ConfigureProviderResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	16, // 33: polybridge.v1.CreateResourceRequest.unknown:type_name -> polybridge.v1.Path
+	17, // 34: polybridge.v1.CreateResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	17, // 35: polybridge.v1.ReadResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	16, // 36: polybridge.v1.UpdateResourceRequest.unknown:type_name -> polybridge.v1.Path
+	17, // 37: polybridge.v1.UpdateResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	17, // 38: polybridge.v1.DeleteResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	17, // 39: polybridge.v1.ImportResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	16, // 40: polybridge.v1.ReadDataSourceRequest.unknown:type_name -> polybridge.v1.Path
+	17, // 41: polybridge.v1.ReadDataSourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	16, // 42: polybridge.v1.ValidateProviderConfigRequest.unknown:type_name -> polybridge.v1.Path
+	17, // 43: polybridge.v1.ValidateProviderConfigResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	16, // 44: polybridge.v1.ValidateResourceConfigRequest.unknown:type_name -> polybridge.v1.Path
+	17, // 45: polybridge.v1.ValidateResourceConfigResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	16, // 46: polybridge.v1.ValidateDataSourceConfigRequest.unknown:type_name -> polybridge.v1.Path
+	17, // 47: polybridge.v1.ValidateDataSourceConfigResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	16, // 48: polybridge.v1.PlanResourceRequest.proposed_unknown:type_name -> polybridge.v1.Path
+	16, // 49: polybridge.v1.PlanResourceRequest.config_unknown:type_name -> polybridge.v1.Path
+	16, // 50: polybridge.v1.PlanResourceResponse.unknown:type_name -> polybridge.v1.Path
+	16, // 51: polybridge.v1.PlanResourceResponse.requires_replace:type_name -> polybridge.v1.Path
+	17, // 52: polybridge.v1.PlanResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	8,  // 53: polybridge.v1.Schema.ResourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
+	8,  // 54: polybridge.v1.Schema.DataSourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
+	11, // 55: polybridge.v1.Block.AttributesEntry.value:type_name -> polybridge.v1.Attribute
+	11, // 56: polybridge.v1.NestedAttributes.AttributesEntry.value:type_name -> polybridge.v1.Attribute
+	51, // 57: polybridge.v1.Type.Object.attributes:type_name -> polybridge.v1.Type.Object.AttributesEntry
+	15, // 58: polybridge.v1.Type.Object.AttributesEntry.value:type_name -> polybridge.v1.Type
+	4,  // 59: polybridge.v1.ProviderService.GetSchema:input_type -> polybridge.v1.GetSchemaRequest
+	18, // 60: polybridge.v1.ProviderService.ConfigureProvider:input_type -> polybridge.v1.ConfigureProviderRequest
+	20, // 61: polybridge.v1.ProviderService.CreateResource:input_type -> polybridge.v1.CreateResourceRequest
+	22, // 62: polybridge.v1.ProviderService.ReadResource:input_type -> polybridge.v1.ReadResourceRequest
+	24, // 63: polybridge.v1.ProviderService.UpdateResource:input_type -> polybridge.v1.UpdateResourceRequest
+	26, // 64: polybridge.v1.ProviderService.DeleteResource:input_type -> polybridge.v1.DeleteResourceRequest
+	28, // 65: polybridge.v1.ProviderService.ImportResource:input_type -> polybridge.v1.ImportResourceRequest
+	30, // 66: polybridge.v1.ProviderService.ReadDataSource:input_type -> polybridge.v1.ReadDataSourceRequest
+	32, // 67: polybridge.v1.ProviderService.ValidateProviderConfig:input_type -> polybridge.v1.ValidateProviderConfigRequest
+	34, // 68: polybridge.v1.ProviderService.ValidateResourceConfig:input_type -> polybridge.v1.ValidateResourceConfigRequest
+	36, // 69: polybridge.v1.ProviderService.ValidateDataSourceConfig:input_type -> polybridge.v1.ValidateDataSourceConfigRequest
+	38, // 70: polybridge.v1.ProviderService.PlanResource:input_type -> polybridge.v1.PlanResourceRequest
+	5,  // 71: polybridge.v1.ProviderService.GetSchema:output_type -> polybridge.v1.GetSchemaResponse
+	19, // 72: polybridge.v1.ProviderService.ConfigureProvider:output_type -> polybridge.v1.ConfigureProviderResponse
+	21, // 73: polybridge.v1.ProviderService.CreateResource:output_type -> polybridge.v1.CreateResourceResponse
+	23, // 74: polybridge.v1.ProviderService.ReadResource:output_type -> polybridge.v1.ReadResourceResponse
+	25, // 75: polybridge.v1.ProviderService.UpdateResource:output_type -> polybridge.v1.UpdateResourceResponse
+	27, // 76: polybridge.v1.ProviderService.DeleteResource:output_type -> polybridge.v1.DeleteResourceResponse
+	29, // 77: polybridge.v1.ProviderService.ImportResource:output_type -> polybridge.v1.ImportResourceResponse
+	31, // 78: polybridge.v1.ProviderService.ReadDataSource:output_type -> polybridge.v1.ReadDataSourceResponse
+	33, // 79: polybridge.v1.ProviderService.ValidateProviderConfig:output_type -> polybridge.v1.ValidateProviderConfigResponse
+	35, // 80: polybridge.v1.ProviderService.ValidateResourceConfig:output_type -> polybridge.v1.ValidateResourceConfigResponse
+	37, // 81: polybridge.v1.ProviderService.ValidateDataSourceConfig:output_type -> polybridge.v1.ValidateDataSourceConfigResponse
+	39, // 82: polybridge.v1.ProviderService.PlanResource:output_type -> polybridge.v1.PlanResourceResponse
+	71, // [71:83] is the sub-list for method output_type
+	59, // [59:71] is the sub-list for method input_type
+	59, // [59:59] is the sub-list for extension type_name
+	59, // [59:59] is the sub-list for extension extendee
+	0,  // [0:59] is the sub-list for field type_name
 }
 
 func init() { file_polybridge_v1_provider_proto_init() }

@@ -51,6 +51,14 @@ variable "encoding" {
   default = null
 }
 
+variable "tags" {
+  type = map(string)
+  default = {
+    env   = "dev"
+    owner = "polybridge"
+  }
+}
+
 variable "owner" {
   type    = string
   default = "platform-team"
@@ -69,10 +77,7 @@ provider "hello" {
 resource "hello_file" "greeting" {
   path    = var.file_name
   content = var.content
-  tags = {
-    env   = "dev"
-    owner = "polybridge"
-  }
+  tags    = var.tags
 
   metadata = {
     owner  = var.owner

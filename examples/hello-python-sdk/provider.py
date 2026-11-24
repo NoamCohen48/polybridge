@@ -71,7 +71,10 @@ class File(Resource):
 
     path: str = attr(requires_replace=True, description="File path. Changing it replaces the file.")
     content: str = attr(description="File contents.")
-    tags: dict[str, str] | None = attr(description="Free-form tags, kept in state only.")
+    tags: dict[str, str] | None = attr(
+        validate_each=v.matches(r"^\S*$", "must not contain whitespace"),
+        description="Free-form tags, kept in state only.",
+    )
     id: str = attr(computed=True, use_state_for_unknown=True, description="Absolute path of the file.")
     sha256: str = attr(computed=True, description="SHA-256 of the contents.")
     size: int = attr(computed=True, description="Size in bytes.")

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -73,6 +74,9 @@ type check struct {
 	// problem returns "" when the value is fine, otherwise what is wrong,
 	// phrased to follow "Attribute <path> ", e.g. "must be at most 5".
 	problem func(v attr.Value) string
+	// each, when set, makes this a collection check that runs these checks on
+	// every element, reporting at the element's path.
+	each []check
 }
 
 var (
@@ -90,8 +94,47 @@ func (c check) run(p path.Path, v attr.Value, d *diag.Diagnostics) {
 	if v.IsNull() || v.IsUnknown() {
 		return
 	}
+	if c.each != nil {
+		c.runEach(p, v, d)
+		return
+	}
 	if msg := c.problem(v); msg != "" {
 		d.AddAttributeError(p, "Invalid Attribute Value", fmt.Sprintf("Attribute %s %s", Readable(p), msg))
+	}
+}
+
+func (c check) runEach(p path.Path, v attr.Value, d *diag.Diagnostics) {
+	one := func(ep path.Path, label string, e attr.Value) {
+		if e.IsNull() || e.IsUnknown() {
+			return
+		}
+		for _, inner := range c.each {
+			if msg := inner.problem(e); msg != "" {
+				d.AddAttributeError(ep, "Invalid Attribute Value", fmt.Sprintf("Attribute %s %s", label, msg))
+			}
+		}
+	}
+	switch x := v.(type) {
+	case types.List:
+		for i, e := range x.Elements() {
+			ep := p.AtListIndex(i)
+			one(ep, Readable(ep), e)
+		}
+	case types.Set:
+		for _, e := range x.Elements() {
+			one(p.AtSetValue(e), "element of "+Readable(p), e) // set elements have no index
+		}
+	case types.Map:
+		elems := x.Elements()
+		keys := make([]string, 0, len(elems))
+		for k := range elems {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			ep := p.AtMapKey(k)
+			one(ep, Readable(ep), elems[k])
+		}
 	}
 }
 
@@ -147,26 +190,68 @@ func (c check) got(s string) string {
 // compile turns the wire validators of an attribute into checks, rejecting
 // kinds that don't fit its type and invalid bounds or patterns.
 func compile(a *pbv1.Attribute, s scope) ([]check, error) {
-	vs := a.GetValidators()
-	if len(vs) == 0 {
+	vs, evs := a.GetValidators(), a.GetElementValidators()
+	if len(vs) == 0 && len(evs) == 0 {
 		return nil, nil
 	}
 	if !a.Required && !a.Optional {
 		return nil, fmt.Errorf("attribute %s: validators only apply to configurable (required or optional) attributes", s.path)
 	}
-	cat := categoryOf(a)
+	out, err := compileAll(vs, categoryOf(a), a.Sensitive, s.path, "validator", "attributes")
+	if err != nil {
+		return nil, err
+	}
+	if len(evs) > 0 {
+		elem := elementCategory(a)
+		if elem == catOther {
+			return nil, fmt.Errorf("attribute %s: element validators apply to lists, sets and maps of strings or numbers", s.path)
+		}
+		each, err := compileAll(evs, elem, a.Sensitive, s.path, "element validator", "elements")
+		if err != nil {
+			return nil, err
+		}
+		descs := make([]string, len(each))
+		for i, c := range each {
+			descs[i] = c.desc
+		}
+		out = append(out, check{desc: "each element: " + strings.Join(descs, "; "), each: each})
+	}
+	return out, nil
+}
+
+func compileAll(vs []*pbv1.Validator, cat category, sensitive bool, at, what, noun string) ([]check, error) {
 	out := make([]check, 0, len(vs))
 	for i, v := range vs {
-		c, want, err := compileOne(v, a.Sensitive)
+		c, want, err := compileOne(v, sensitive)
 		if err != nil {
-			return nil, fmt.Errorf("attribute %s: validator %d: %w", s.path, i, err)
+			return nil, fmt.Errorf("attribute %s: %s %d: %w", at, what, i, err)
 		}
 		if want != cat {
-			return nil, fmt.Errorf("attribute %s: validator %d (%s) applies to %s attributes", s.path, i, kindName(v), want)
+			return nil, fmt.Errorf("attribute %s: %s %d (%s) applies to %s %s", at, what, i, kindName(v), want, noun)
 		}
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// elementCategory is the category of the elements of a list, set or map of a
+// primitive type; catOther for anything else (including nested attributes).
+func elementCategory(a *pbv1.Attribute) category {
+	var elem *pbv1.Type
+	switch k := a.GetType().GetKind().(type) {
+	case *pbv1.Type_List:
+		elem = k.List
+	case *pbv1.Type_Set:
+		elem = k.Set
+	case *pbv1.Type_Map:
+		elem = k.Map
+	default:
+		return catOther
+	}
+	if c := categoryOf(&pbv1.Attribute{Kind: &pbv1.Attribute_Type{Type: elem}}); c == catString || c == catNumber {
+		return c
+	}
+	return catOther
 }
 
 func kindName(v *pbv1.Validator) string {
