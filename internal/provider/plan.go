@@ -44,6 +44,7 @@ func (r *polyResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 		Type: r.def.name, Prior: prior,
 		Proposed: proposed, ProposedUnknown: proposedUnknown,
 		Config: cfg, ConfigUnknown: cfgUnknown,
+		Private: getPrivate(ctx, &resp.Diagnostics, req.Private),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError(r.title("PlanResource failed"), rpcError(c, err))

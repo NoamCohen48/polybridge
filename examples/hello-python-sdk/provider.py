@@ -130,6 +130,7 @@ class File(Resource):
         if self.mode or self.executable:
             path.chmod(int(self.mode, 8) if self.mode else 0o755)
         self.id, self.sha256, self.size = str(path), sha256(self.content), path.stat().st_size
+        ctx.private["written_sha256"] = self.sha256  # private state: kept in Terraform state, never shown
 
         for e in self.extra_files or []:
             p = path.parent / e.name
@@ -168,6 +169,13 @@ class File(Resource):
             raise NotFound()
         self.content = path.read_text(encoding=self.encoding)
         self.sha256, self.size = sha256(self.content), path.stat().st_size
+        written = ctx.private.get("written_sha256")
+        if written and written != self.sha256:
+            ctx.warn(
+                "File changed outside Terraform",
+                f"{path} no longer has the content Terraform wrote; the next apply restores it.",
+                attribute="content",
+            )
         for e in self.extra_files or []:
             p = Path(e.id)
             e.content = p.read_text() if p.is_file() else ""  # missing companion = drift

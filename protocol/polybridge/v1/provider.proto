@@ -293,11 +293,17 @@ message CreateResourceRequest {
 message CreateResourceResponse {
   bytes state = 1;
   repeated Diagnostic diagnostics = 2;
+  // Private state: provider data stored with the resource but never shown to
+  // users or usable in configuration (e.g. an etag, an API version). A JSON
+  // value. Unset keeps the stored data, empty removes it.
+  optional bytes private = 3;
 }
 
 message ReadResourceRequest {
   string type = 1;
   bytes state = 2;
+  // Private state stored for this resource (empty when there is none).
+  bytes private = 3;
 }
 
 message ReadResourceResponse {
@@ -305,6 +311,10 @@ message ReadResourceResponse {
   bool not_found = 1;
   bytes state = 2;
   repeated Diagnostic diagnostics = 3;
+  // Private state: provider data stored with the resource but never shown to
+  // users or usable in configuration (e.g. an etag, an API version). A JSON
+  // value. Unset keeps the stored data, empty removes it.
+  optional bytes private = 4;
 }
 
 message UpdateResourceRequest {
@@ -313,16 +323,24 @@ message UpdateResourceRequest {
   bytes planned = 3;
   bytes config = 4;
   repeated Path unknown = 5;
+  // Private state stored for this resource (empty when there is none).
+  bytes private = 6;
 }
 
 message UpdateResourceResponse {
   bytes state = 1;
   repeated Diagnostic diagnostics = 2;
+  // Private state: provider data stored with the resource but never shown to
+  // users or usable in configuration (e.g. an etag, an API version). A JSON
+  // value. Unset keeps the stored data, empty removes it.
+  optional bytes private = 3;
 }
 
 message DeleteResourceRequest {
   string type = 1;
   bytes prior = 2;
+  // Private state stored for this resource (empty when there is none).
+  bytes private = 3;
 }
 
 message DeleteResourceResponse {
@@ -338,6 +356,10 @@ message ImportResourceResponse {
   // Full state of the imported object (ReadResource is called afterwards).
   bytes state = 1;
   repeated Diagnostic diagnostics = 2;
+  // Private state: provider data stored with the resource but never shown to
+  // users or usable in configuration (e.g. an etag, an API version). A JSON
+  // value. Unset keeps the stored data, empty removes it.
+  optional bytes private = 3;
 }
 
 // ---------------------------------------------------------------- data sources
@@ -397,6 +419,8 @@ message PlanResourceRequest {
   // The configuration as written. Tells "set by the user" from "defaulted".
   bytes config = 5;
   repeated Path config_unknown = 6;
+  // Private state stored for this resource (empty when there is none).
+  bytes private = 7;
 }
 
 message PlanResourceResponse {

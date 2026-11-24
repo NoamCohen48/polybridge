@@ -1516,9 +1516,13 @@ func (x *CreateResourceRequest) GetUnknown() []*Path {
 }
 
 type CreateResourceResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	State         []byte                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
-	Diagnostics   []*Diagnostic          `protobuf:"bytes,2,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	State       []byte                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	Diagnostics []*Diagnostic          `protobuf:"bytes,2,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	// Private state: provider data stored with the resource but never shown to
+	// users or usable in configuration (e.g. an etag, an API version). A JSON
+	// value. Unset keeps the stored data, empty removes it.
+	Private       []byte `protobuf:"bytes,3,opt,name=private,proto3,oneof" json:"private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1567,10 +1571,19 @@ func (x *CreateResourceResponse) GetDiagnostics() []*Diagnostic {
 	return nil
 }
 
+func (x *CreateResourceResponse) GetPrivate() []byte {
+	if x != nil {
+		return x.Private
+	}
+	return nil
+}
+
 type ReadResourceRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Type          string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
-	State         []byte                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Type  string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	State []byte                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	// Private state stored for this resource (empty when there is none).
+	Private       []byte `protobuf:"bytes,3,opt,name=private,proto3" json:"private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1619,12 +1632,23 @@ func (x *ReadResourceRequest) GetState() []byte {
 	return nil
 }
 
+func (x *ReadResourceRequest) GetPrivate() []byte {
+	if x != nil {
+		return x.Private
+	}
+	return nil
+}
+
 type ReadResourceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// True when the remote object no longer exists; Terraform drops it from state.
-	NotFound      bool          `protobuf:"varint,1,opt,name=not_found,json=notFound,proto3" json:"not_found,omitempty"`
-	State         []byte        `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
-	Diagnostics   []*Diagnostic `protobuf:"bytes,3,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	NotFound    bool          `protobuf:"varint,1,opt,name=not_found,json=notFound,proto3" json:"not_found,omitempty"`
+	State       []byte        `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	Diagnostics []*Diagnostic `protobuf:"bytes,3,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	// Private state: provider data stored with the resource but never shown to
+	// users or usable in configuration (e.g. an etag, an API version). A JSON
+	// value. Unset keeps the stored data, empty removes it.
+	Private       []byte `protobuf:"bytes,4,opt,name=private,proto3,oneof" json:"private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1680,13 +1704,22 @@ func (x *ReadResourceResponse) GetDiagnostics() []*Diagnostic {
 	return nil
 }
 
+func (x *ReadResourceResponse) GetPrivate() []byte {
+	if x != nil {
+		return x.Private
+	}
+	return nil
+}
+
 type UpdateResourceRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Type          string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
-	Prior         []byte                 `protobuf:"bytes,2,opt,name=prior,proto3" json:"prior,omitempty"`
-	Planned       []byte                 `protobuf:"bytes,3,opt,name=planned,proto3" json:"planned,omitempty"`
-	Config        []byte                 `protobuf:"bytes,4,opt,name=config,proto3" json:"config,omitempty"`
-	Unknown       []*Path                `protobuf:"bytes,5,rep,name=unknown,proto3" json:"unknown,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Type    string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	Prior   []byte                 `protobuf:"bytes,2,opt,name=prior,proto3" json:"prior,omitempty"`
+	Planned []byte                 `protobuf:"bytes,3,opt,name=planned,proto3" json:"planned,omitempty"`
+	Config  []byte                 `protobuf:"bytes,4,opt,name=config,proto3" json:"config,omitempty"`
+	Unknown []*Path                `protobuf:"bytes,5,rep,name=unknown,proto3" json:"unknown,omitempty"`
+	// Private state stored for this resource (empty when there is none).
+	Private       []byte `protobuf:"bytes,6,opt,name=private,proto3" json:"private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1756,10 +1789,21 @@ func (x *UpdateResourceRequest) GetUnknown() []*Path {
 	return nil
 }
 
+func (x *UpdateResourceRequest) GetPrivate() []byte {
+	if x != nil {
+		return x.Private
+	}
+	return nil
+}
+
 type UpdateResourceResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	State         []byte                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
-	Diagnostics   []*Diagnostic          `protobuf:"bytes,2,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	State       []byte                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	Diagnostics []*Diagnostic          `protobuf:"bytes,2,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	// Private state: provider data stored with the resource but never shown to
+	// users or usable in configuration (e.g. an etag, an API version). A JSON
+	// value. Unset keeps the stored data, empty removes it.
+	Private       []byte `protobuf:"bytes,3,opt,name=private,proto3,oneof" json:"private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1808,10 +1852,19 @@ func (x *UpdateResourceResponse) GetDiagnostics() []*Diagnostic {
 	return nil
 }
 
+func (x *UpdateResourceResponse) GetPrivate() []byte {
+	if x != nil {
+		return x.Private
+	}
+	return nil
+}
+
 type DeleteResourceRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Type          string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
-	Prior         []byte                 `protobuf:"bytes,2,opt,name=prior,proto3" json:"prior,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Type  string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	Prior []byte                 `protobuf:"bytes,2,opt,name=prior,proto3" json:"prior,omitempty"`
+	// Private state stored for this resource (empty when there is none).
+	Private       []byte `protobuf:"bytes,3,opt,name=private,proto3" json:"private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1856,6 +1909,13 @@ func (x *DeleteResourceRequest) GetType() string {
 func (x *DeleteResourceRequest) GetPrior() []byte {
 	if x != nil {
 		return x.Prior
+	}
+	return nil
+}
+
+func (x *DeleteResourceRequest) GetPrivate() []byte {
+	if x != nil {
+		return x.Private
 	}
 	return nil
 }
@@ -1959,8 +2019,12 @@ func (x *ImportResourceRequest) GetId() string {
 type ImportResourceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Full state of the imported object (ReadResource is called afterwards).
-	State         []byte        `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
-	Diagnostics   []*Diagnostic `protobuf:"bytes,2,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	State       []byte        `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	Diagnostics []*Diagnostic `protobuf:"bytes,2,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	// Private state: provider data stored with the resource but never shown to
+	// users or usable in configuration (e.g. an etag, an API version). A JSON
+	// value. Unset keeps the stored data, empty removes it.
+	Private       []byte `protobuf:"bytes,3,opt,name=private,proto3,oneof" json:"private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2005,6 +2069,13 @@ func (x *ImportResourceResponse) GetState() []byte {
 func (x *ImportResourceResponse) GetDiagnostics() []*Diagnostic {
 	if x != nil {
 		return x.Diagnostics
+	}
+	return nil
+}
+
+func (x *ImportResourceResponse) GetPrivate() []byte {
+	if x != nil {
+		return x.Private
 	}
 	return nil
 }
@@ -2437,6 +2508,8 @@ type PlanResourceRequest struct {
 	// The configuration as written. Tells "set by the user" from "defaulted".
 	Config        []byte  `protobuf:"bytes,5,opt,name=config,proto3" json:"config,omitempty"`
 	ConfigUnknown []*Path `protobuf:"bytes,6,rep,name=config_unknown,json=configUnknown,proto3" json:"config_unknown,omitempty"`
+	// Private state stored for this resource (empty when there is none).
+	Private       []byte `protobuf:"bytes,7,opt,name=private,proto3" json:"private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2509,6 +2582,13 @@ func (x *PlanResourceRequest) GetConfig() []byte {
 func (x *PlanResourceRequest) GetConfigUnknown() []*Path {
 	if x != nil {
 		return x.ConfigUnknown
+	}
+	return nil
+}
+
+func (x *PlanResourceRequest) GetPrivate() []byte {
+	if x != nil {
+		return x.Private
 	}
 	return nil
 }
@@ -3186,37 +3266,52 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x18\n" +
 	"\aplanned\x18\x02 \x01(\fR\aplanned\x12\x16\n" +
 	"\x06config\x18\x03 \x01(\fR\x06config\x12-\n" +
-	"\aunknown\x18\x04 \x03(\v2\x13.polybridge.v1.PathR\aunknown\"k\n" +
+	"\aunknown\x18\x04 \x03(\v2\x13.polybridge.v1.PathR\aunknown\"\x96\x01\n" +
 	"\x16CreateResourceResponse\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\fR\x05state\x12;\n" +
-	"\vdiagnostics\x18\x02 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\"?\n" +
+	"\vdiagnostics\x18\x02 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\x12\x1d\n" +
+	"\aprivate\x18\x03 \x01(\fH\x00R\aprivate\x88\x01\x01B\n" +
+	"\n" +
+	"\b_private\"Y\n" +
 	"\x13ReadResourceRequest\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
-	"\x05state\x18\x02 \x01(\fR\x05state\"\x86\x01\n" +
+	"\x05state\x18\x02 \x01(\fR\x05state\x12\x18\n" +
+	"\aprivate\x18\x03 \x01(\fR\aprivate\"\xb1\x01\n" +
 	"\x14ReadResourceResponse\x12\x1b\n" +
 	"\tnot_found\x18\x01 \x01(\bR\bnotFound\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\fR\x05state\x12;\n" +
-	"\vdiagnostics\x18\x03 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\"\xa2\x01\n" +
+	"\vdiagnostics\x18\x03 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\x12\x1d\n" +
+	"\aprivate\x18\x04 \x01(\fH\x00R\aprivate\x88\x01\x01B\n" +
+	"\n" +
+	"\b_private\"\xbc\x01\n" +
 	"\x15UpdateResourceRequest\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
 	"\x05prior\x18\x02 \x01(\fR\x05prior\x12\x18\n" +
 	"\aplanned\x18\x03 \x01(\fR\aplanned\x12\x16\n" +
 	"\x06config\x18\x04 \x01(\fR\x06config\x12-\n" +
-	"\aunknown\x18\x05 \x03(\v2\x13.polybridge.v1.PathR\aunknown\"k\n" +
+	"\aunknown\x18\x05 \x03(\v2\x13.polybridge.v1.PathR\aunknown\x12\x18\n" +
+	"\aprivate\x18\x06 \x01(\fR\aprivate\"\x96\x01\n" +
 	"\x16UpdateResourceResponse\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\fR\x05state\x12;\n" +
-	"\vdiagnostics\x18\x02 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\"A\n" +
+	"\vdiagnostics\x18\x02 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\x12\x1d\n" +
+	"\aprivate\x18\x03 \x01(\fH\x00R\aprivate\x88\x01\x01B\n" +
+	"\n" +
+	"\b_private\"[\n" +
 	"\x15DeleteResourceRequest\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
-	"\x05prior\x18\x02 \x01(\fR\x05prior\"U\n" +
+	"\x05prior\x18\x02 \x01(\fR\x05prior\x12\x18\n" +
+	"\aprivate\x18\x03 \x01(\fR\aprivate\"U\n" +
 	"\x16DeleteResourceResponse\x12;\n" +
 	"\vdiagnostics\x18\x01 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\";\n" +
 	"\x15ImportResourceRequest\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"k\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\x96\x01\n" +
 	"\x16ImportResourceResponse\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\fR\x05state\x12;\n" +
-	"\vdiagnostics\x18\x02 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\"r\n" +
+	"\vdiagnostics\x18\x02 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\x12\x1d\n" +
+	"\aprivate\x18\x03 \x01(\fH\x00R\aprivate\x88\x01\x01B\n" +
+	"\n" +
+	"\b_private\"r\n" +
 	"\x15ReadDataSourceRequest\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x16\n" +
 	"\x06config\x18\x02 \x01(\fR\x06config\x12-\n" +
@@ -3240,14 +3335,15 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"\x06config\x18\x02 \x01(\fR\x06config\x12-\n" +
 	"\aunknown\x18\x03 \x03(\v2\x13.polybridge.v1.PathR\aunknown\"_\n" +
 	" ValidateDataSourceConfigResponse\x12;\n" +
-	"\vdiagnostics\x18\x01 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\"\xef\x01\n" +
+	"\vdiagnostics\x18\x01 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\"\x89\x02\n" +
 	"\x13PlanResourceRequest\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
 	"\x05prior\x18\x02 \x01(\fR\x05prior\x12\x1a\n" +
 	"\bproposed\x18\x03 \x01(\fR\bproposed\x12>\n" +
 	"\x10proposed_unknown\x18\x04 \x03(\v2\x13.polybridge.v1.PathR\x0fproposedUnknown\x12\x16\n" +
 	"\x06config\x18\x05 \x01(\fR\x06config\x12:\n" +
-	"\x0econfig_unknown\x18\x06 \x03(\v2\x13.polybridge.v1.PathR\rconfigUnknown\"\xdc\x01\n" +
+	"\x0econfig_unknown\x18\x06 \x03(\v2\x13.polybridge.v1.PathR\rconfigUnknown\x12\x18\n" +
+	"\aprivate\x18\a \x01(\fR\aprivate\"\xdc\x01\n" +
 	"\x14PlanResourceResponse\x12\x18\n" +
 	"\aplanned\x18\x01 \x01(\fR\aplanned\x12-\n" +
 	"\aunknown\x18\x02 \x03(\v2\x13.polybridge.v1.PathR\aunknown\x12>\n" +
@@ -3451,6 +3547,10 @@ func file_polybridge_v1_provider_proto_init() {
 		(*Type_Map)(nil),
 		(*Type_Object_)(nil),
 	}
+	file_polybridge_v1_provider_proto_msgTypes[17].OneofWrappers = []any{}
+	file_polybridge_v1_provider_proto_msgTypes[19].OneofWrappers = []any{}
+	file_polybridge_v1_provider_proto_msgTypes[21].OneofWrappers = []any{}
+	file_polybridge_v1_provider_proto_msgTypes[25].OneofWrappers = []any{}
 	file_polybridge_v1_provider_proto_msgTypes[39].OneofWrappers = []any{}
 	file_polybridge_v1_provider_proto_msgTypes[44].OneofWrappers = []any{}
 	file_polybridge_v1_provider_proto_msgTypes[48].OneofWrappers = []any{

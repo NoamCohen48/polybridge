@@ -319,60 +319,72 @@ class CreateResourceRequest(_message.Message):
     def __init__(self, type: _Optional[str] = ..., planned: _Optional[bytes] = ..., config: _Optional[bytes] = ..., unknown: _Optional[_Iterable[_Union[Path, _Mapping]]] = ...) -> None: ...
 
 class CreateResourceResponse(_message.Message):
-    __slots__ = ("state", "diagnostics")
+    __slots__ = ("state", "diagnostics", "private")
     STATE_FIELD_NUMBER: _ClassVar[int]
     DIAGNOSTICS_FIELD_NUMBER: _ClassVar[int]
+    PRIVATE_FIELD_NUMBER: _ClassVar[int]
     state: bytes
     diagnostics: _containers.RepeatedCompositeFieldContainer[Diagnostic]
-    def __init__(self, state: _Optional[bytes] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
+    private: bytes
+    def __init__(self, state: _Optional[bytes] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ..., private: _Optional[bytes] = ...) -> None: ...
 
 class ReadResourceRequest(_message.Message):
-    __slots__ = ("type", "state")
+    __slots__ = ("type", "state", "private")
     TYPE_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
+    PRIVATE_FIELD_NUMBER: _ClassVar[int]
     type: str
     state: bytes
-    def __init__(self, type: _Optional[str] = ..., state: _Optional[bytes] = ...) -> None: ...
+    private: bytes
+    def __init__(self, type: _Optional[str] = ..., state: _Optional[bytes] = ..., private: _Optional[bytes] = ...) -> None: ...
 
 class ReadResourceResponse(_message.Message):
-    __slots__ = ("not_found", "state", "diagnostics")
+    __slots__ = ("not_found", "state", "diagnostics", "private")
     NOT_FOUND_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
     DIAGNOSTICS_FIELD_NUMBER: _ClassVar[int]
+    PRIVATE_FIELD_NUMBER: _ClassVar[int]
     not_found: bool
     state: bytes
     diagnostics: _containers.RepeatedCompositeFieldContainer[Diagnostic]
-    def __init__(self, not_found: _Optional[bool] = ..., state: _Optional[bytes] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
+    private: bytes
+    def __init__(self, not_found: _Optional[bool] = ..., state: _Optional[bytes] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ..., private: _Optional[bytes] = ...) -> None: ...
 
 class UpdateResourceRequest(_message.Message):
-    __slots__ = ("type", "prior", "planned", "config", "unknown")
+    __slots__ = ("type", "prior", "planned", "config", "unknown", "private")
     TYPE_FIELD_NUMBER: _ClassVar[int]
     PRIOR_FIELD_NUMBER: _ClassVar[int]
     PLANNED_FIELD_NUMBER: _ClassVar[int]
     CONFIG_FIELD_NUMBER: _ClassVar[int]
     UNKNOWN_FIELD_NUMBER: _ClassVar[int]
+    PRIVATE_FIELD_NUMBER: _ClassVar[int]
     type: str
     prior: bytes
     planned: bytes
     config: bytes
     unknown: _containers.RepeatedCompositeFieldContainer[Path]
-    def __init__(self, type: _Optional[str] = ..., prior: _Optional[bytes] = ..., planned: _Optional[bytes] = ..., config: _Optional[bytes] = ..., unknown: _Optional[_Iterable[_Union[Path, _Mapping]]] = ...) -> None: ...
+    private: bytes
+    def __init__(self, type: _Optional[str] = ..., prior: _Optional[bytes] = ..., planned: _Optional[bytes] = ..., config: _Optional[bytes] = ..., unknown: _Optional[_Iterable[_Union[Path, _Mapping]]] = ..., private: _Optional[bytes] = ...) -> None: ...
 
 class UpdateResourceResponse(_message.Message):
-    __slots__ = ("state", "diagnostics")
+    __slots__ = ("state", "diagnostics", "private")
     STATE_FIELD_NUMBER: _ClassVar[int]
     DIAGNOSTICS_FIELD_NUMBER: _ClassVar[int]
+    PRIVATE_FIELD_NUMBER: _ClassVar[int]
     state: bytes
     diagnostics: _containers.RepeatedCompositeFieldContainer[Diagnostic]
-    def __init__(self, state: _Optional[bytes] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
+    private: bytes
+    def __init__(self, state: _Optional[bytes] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ..., private: _Optional[bytes] = ...) -> None: ...
 
 class DeleteResourceRequest(_message.Message):
-    __slots__ = ("type", "prior")
+    __slots__ = ("type", "prior", "private")
     TYPE_FIELD_NUMBER: _ClassVar[int]
     PRIOR_FIELD_NUMBER: _ClassVar[int]
+    PRIVATE_FIELD_NUMBER: _ClassVar[int]
     type: str
     prior: bytes
-    def __init__(self, type: _Optional[str] = ..., prior: _Optional[bytes] = ...) -> None: ...
+    private: bytes
+    def __init__(self, type: _Optional[str] = ..., prior: _Optional[bytes] = ..., private: _Optional[bytes] = ...) -> None: ...
 
 class DeleteResourceResponse(_message.Message):
     __slots__ = ("diagnostics",)
@@ -389,12 +401,14 @@ class ImportResourceRequest(_message.Message):
     def __init__(self, type: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
 class ImportResourceResponse(_message.Message):
-    __slots__ = ("state", "diagnostics")
+    __slots__ = ("state", "diagnostics", "private")
     STATE_FIELD_NUMBER: _ClassVar[int]
     DIAGNOSTICS_FIELD_NUMBER: _ClassVar[int]
+    PRIVATE_FIELD_NUMBER: _ClassVar[int]
     state: bytes
     diagnostics: _containers.RepeatedCompositeFieldContainer[Diagnostic]
-    def __init__(self, state: _Optional[bytes] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
+    private: bytes
+    def __init__(self, state: _Optional[bytes] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ..., private: _Optional[bytes] = ...) -> None: ...
 
 class ReadDataSourceRequest(_message.Message):
     __slots__ = ("type", "config", "unknown")
@@ -461,20 +475,22 @@ class ValidateDataSourceConfigResponse(_message.Message):
     def __init__(self, diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
 
 class PlanResourceRequest(_message.Message):
-    __slots__ = ("type", "prior", "proposed", "proposed_unknown", "config", "config_unknown")
+    __slots__ = ("type", "prior", "proposed", "proposed_unknown", "config", "config_unknown", "private")
     TYPE_FIELD_NUMBER: _ClassVar[int]
     PRIOR_FIELD_NUMBER: _ClassVar[int]
     PROPOSED_FIELD_NUMBER: _ClassVar[int]
     PROPOSED_UNKNOWN_FIELD_NUMBER: _ClassVar[int]
     CONFIG_FIELD_NUMBER: _ClassVar[int]
     CONFIG_UNKNOWN_FIELD_NUMBER: _ClassVar[int]
+    PRIVATE_FIELD_NUMBER: _ClassVar[int]
     type: str
     prior: bytes
     proposed: bytes
     proposed_unknown: _containers.RepeatedCompositeFieldContainer[Path]
     config: bytes
     config_unknown: _containers.RepeatedCompositeFieldContainer[Path]
-    def __init__(self, type: _Optional[str] = ..., prior: _Optional[bytes] = ..., proposed: _Optional[bytes] = ..., proposed_unknown: _Optional[_Iterable[_Union[Path, _Mapping]]] = ..., config: _Optional[bytes] = ..., config_unknown: _Optional[_Iterable[_Union[Path, _Mapping]]] = ...) -> None: ...
+    private: bytes
+    def __init__(self, type: _Optional[str] = ..., prior: _Optional[bytes] = ..., proposed: _Optional[bytes] = ..., proposed_unknown: _Optional[_Iterable[_Union[Path, _Mapping]]] = ..., config: _Optional[bytes] = ..., config_unknown: _Optional[_Iterable[_Union[Path, _Mapping]]] = ..., private: _Optional[bytes] = ...) -> None: ...
 
 class PlanResourceResponse(_message.Message):
     __slots__ = ("planned", "unknown", "requires_replace", "diagnostics")

@@ -132,6 +132,9 @@ class Resource(Model):
       ``Unknown`` that will change, and call ``ctx.requires_replace(...)``.
       Only computed fields may change. Return ``self`` (or nothing). It runs
       during plan and apply, not on destroy.
+    - ``ctx.private`` (in all of the above): a dict stored with the resource
+      but never shown to users, e.g. an etag. Changes made in create, read,
+      update and import are saved; plan and delete can only read it.
     - ``validate(self, ctx)``: optional custom checks beyond ``attr(validate=...)``
       and ``__rules__``. ``self`` is the configuration as written: computed
       fields are None, and values that depend on other resources are
@@ -326,6 +329,14 @@ def _run(result: Any) -> Any:
     return asyncio.run_coroutine_threadsafe(result, _loop).result()  # type: ignore[arg-type]
 
 
+def _load_private(ctx: Context, raw: bytes) -> None:
+    object.__setattr__(ctx, "private", json.loads(raw) if raw else {})  # per request, not shared
+
+
+def _dump_private(ctx: Context) -> bytes:
+    return json.dumps(ctx.private, separators=(",", ":")).encode() if ctx.private else b""
+
+
 class _Failed(Exception):
     def __init__(self, diagnostics: list[pb.Diagnostic]) -> None:
         self.diagnostics = diagnostics
@@ -430,9 +441,10 @@ class Servicer(rpc.ProviderServiceServicer):
         def body(ctx: Context) -> dict[str, Any]:
             cls = self._resource(request.type)
             plan = decode(cls, request.planned, list(request.unknown))
+            _load_private(ctx, b"")
             what = f"{cls.__name__}.create"
             out = self._call(what, lambda: plan.create(ctx), ctx)
-            return {"state": self._result(cls, out, plan, what)}
+            return {"state": self._result(cls, out, plan, what), "private": _dump_private(ctx)}
 
         return self._handle(pb.CreateResourceResponse, "create", body)
 
@@ -440,12 +452,13 @@ class Servicer(rpc.ProviderServiceServicer):
         def body(ctx: Context) -> dict[str, Any]:
             cls = self._resource(request.type)
             state = decode(cls, request.state)
+            _load_private(ctx, request.private)
             what = f"{cls.__name__}.read"
             try:
                 out = self._call(what, lambda: state.read(ctx), ctx)
             except NotFound:
                 return {"not_found": True}
-            return {"state": self._result(cls, out, state, what)}
+            return {"state": self._result(cls, out, state, what), "private": _dump_private(ctx)}
 
         return self._handle(pb.ReadResourceResponse, "read", body)
 
@@ -454,9 +467,10 @@ class Servicer(rpc.ProviderServiceServicer):
             cls = self._resource(request.type)
             plan = decode(cls, request.planned, list(request.unknown))
             prior = decode(cls, request.prior)
+            _load_private(ctx, request.private)
             what = f"{cls.__name__}.update"
             out = self._call(what, lambda: plan.update(prior, ctx), ctx)
-            return {"state": self._result(cls, out, plan, what)}
+            return {"state": self._result(cls, out, plan, what), "private": _dump_private(ctx)}
 
         return self._handle(pb.UpdateResourceResponse, "update", body)
 
@@ -464,6 +478,7 @@ class Servicer(rpc.ProviderServiceServicer):
         def body(ctx: Context) -> dict[str, Any]:
             cls = self._resource(request.type)
             prior = decode(cls, request.prior)
+            _load_private(ctx, request.private)
             self._call(f"{cls.__name__}.delete", lambda: prior.delete(ctx), ctx)
             return {}
 
@@ -476,11 +491,12 @@ class Servicer(rpc.ProviderServiceServicer):
                 raise ProviderError(
                     f"{cls.__name__} does not support import", "Add an `import_(cls, id, ctx)` classmethod."
                 )
+            _load_private(ctx, b"")
             what = f"{cls.__name__}.import_"
             out = self._call(what, lambda: cls.import_(request.id, ctx), ctx)  # type: ignore[attr-defined]
             if out is None:
                 raise ProviderError(f"{what} returned None", "Return the imported object.")
-            return {"state": self._result(cls, out, out, what)}
+            return {"state": self._result(cls, out, out, what), "private": _dump_private(ctx)}
 
         return self._handle(pb.ImportResourceResponse, "import", body)
 
@@ -493,6 +509,7 @@ class Servicer(rpc.ProviderServiceServicer):
             prior = None if json.loads(request.prior or b"null") is None else decode(cls, request.prior)
             config = decode(cls, request.config, list(request.config_unknown))
             object.__setattr__(ctx, "resource_config", config)  # per request, not shared
+            _load_private(ctx, request.private)
             what = f"{cls.__name__}.plan"
             out = self._call(what, lambda: plan.plan(prior, ctx), ctx)  # type: ignore[attr-defined]
             if out is None:

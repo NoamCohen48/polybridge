@@ -154,6 +154,10 @@ transport          gRPC on the unix socket the shim gives you
   index in the JSON array), `requires_replace` paths and diagnostics. The shim decodes the plan strictly, rejects
   changes to non-computed attributes (descending into list, map and single nested attributes; sets are left to
   Terraform) and checks at apply that Create/Update kept every planned known value, as before.
+- **Private state:** Read/Update/Delete/PlanResource requests carry the resource's stored `private` bytes;
+  Create/Read/Update/Import responses may return `optional bytes private` (a JSON value). Unset keeps what is
+  stored, empty removes it. The shim keeps it under one framework private-state key, so Terraform stores it in
+  state but never shows it.
 - **Errors:** domain problems come back as `diagnostics` (severity, summary, detail, attribute path). A gRPC error
   status means the child crashed or broke the protocol, and is shown as an error diagnostic.
 
@@ -407,7 +411,7 @@ class File(Resource):
   test.
 - A no-change plan takes ~0.45 s against ~0.41 s for raw stubs; the SDK import costs ~40 ms over 3 provider starts.
 
-**Not done yet:** validators, Terraform-side defaults and the `plan` hook (all done 11-24, below), private state, timeouts, ephemeral resources
+**Not done yet:** validators, Terraform-side defaults, the `plan` hook and private state (all done 11-24, below), timeouts, ephemeral resources
 and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't published.
 
 ### 2026-11-24: validators
@@ -450,7 +454,7 @@ and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't pu
 
 **Limits:**
 - ~~No per-element validators for primitive collections~~ (added 11-24, `element_validators`). Rules only cover top-level
-  attributes. Use `validate()` for both.
+  attributes. Use `validate()` for rules on nested values.
 - Python `re` and Go RE2 differ; patterns are compiled by the shim, so RE2 rules.
 - Terraform doesn't print the attribute path of a diagnostic as text; it uses it to highlight the source line.
 
@@ -535,3 +539,18 @@ and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't pu
   each element automatically.
 - Examples: tag values must not contain whitespace. e2e checks `Attribute tags["env"] must not contain
   whitespace, got: "has space"`. 43 checks on both engines for both examples.
+
+### 2026-11-24: private state
+
+- Protocol: `private` bytes on the Read/Update/Delete/Plan requests; `optional bytes private` on the
+  Create/Read/Update/Import responses. Presence matters: unset keeps the stored data, empty removes it, and
+  anything else must be JSON (the shim rejects other values and names the RPC).
+- Shim (`internal/provider/private.go`): stored under the framework private-state key `polybridge`.
+- SDK: `ctx.private`, a dict loaded per request. It is saved after create, read, update and import, and
+  read-only in plan and delete. An empty dict clears it; a failed call leaves the stored data alone.
+- Examples: each write stores `written_sha256`. Read warns "File changed outside Terraform" when the file no
+  longer matches. The raw example's Read leaves `private` unset, which tests "unset keeps". e2e checks the warning
+  on drift, that it stops after apply, and that the data is in the state file (base64, twice). 44 checks on both
+  engines for both examples.
+- Limit: PlanResource can read private state but not change it.
+

@@ -152,6 +152,11 @@ def error(summary: str, detail: str = "", attribute: str | tuple | None = None) 
     return d
 
 
+def written(state: dict) -> bytes:
+    """Private state: what we wrote, to spot edits made outside Terraform. Never shown to users."""
+    return json.dumps({"written_sha256": state["sha256"]}).encode()
+
+
 def steps_of(path) -> tuple:
     return tuple(getattr(s, s.WhichOneof("step")) for s in path.steps)
 
@@ -282,7 +287,7 @@ class HelloProvider(rpc.ProviderServiceServicer):
                 "Directory does not exist", f"{path.parent} does not exist, and the provider has mkdirs = false.",
                 attribute="path")])
         state = self._write(planned)
-        return pb.CreateResourceResponse(state=json.dumps(state).encode())
+        return pb.CreateResourceResponse(state=json.dumps(state).encode(), private=written(state))
 
     def ReadResource(self, request, context):
         # Test hook for scripts/chaos.sh: keep the provider busy so the shim can be killed mid-operation.
@@ -293,17 +298,25 @@ class HelloProvider(rpc.ProviderServiceServicer):
             return pb.ReadResourceResponse(not_found=True)
         content = path.read_text(encoding=state["encoding"])
         state.update(content=content, sha256=sha256(content), size=path.stat().st_size)
+        diagnostics = []
+        mine = json.loads(request.private) if request.private else {}
+        if mine.get("written_sha256") not in (None, state["sha256"]):
+            diagnostics.append(pb.Diagnostic(
+                severity=pb.Diagnostic.SEVERITY_WARNING, summary="File changed outside Terraform",
+                detail=f"{path} no longer has the content Terraform wrote; the next apply restores it.",
+                attribute=pb.Path(steps=[pb.Path.Step(attribute="content")])))
         for e in state.get("extra_files") or []:
             p = Path(e["id"])
             text = p.read_text() if p.is_file() else ""   # missing companion = drift
             e.update(content=text, sha256=sha256(text))
-        return pb.ReadResourceResponse(state=json.dumps(state).encode())
+        # `private` left unset: the shim keeps what Create/Update stored.
+        return pb.ReadResourceResponse(state=json.dumps(state).encode(), diagnostics=diagnostics)
 
     def UpdateResource(self, request, context):
         planned = json.loads(request.planned)
         prior = json.loads(request.prior)
         state = self._write(planned, prior)
-        return pb.UpdateResourceResponse(state=json.dumps(state).encode())
+        return pb.UpdateResourceResponse(state=json.dumps(state).encode(), private=written(state))
 
     def DeleteResource(self, request, context):
         prior = json.loads(request.prior)

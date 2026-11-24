@@ -63,6 +63,7 @@ func (r *polyResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 	r.checkPlanKept(&resp.Diagnostics, "CreateResource", req.Plan.Raw, state)
 	resp.State.Raw = state
+	r.setPrivate(ctx, &resp.Diagnostics, resp.Private, "CreateResource", out.Private)
 }
 
 func (r *polyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -75,7 +76,9 @@ func (r *polyResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	if !r.ok(&resp.Diagnostics, "encoding the state", err) {
 		return
 	}
-	out, err := c.Client.ReadResource(ctx, &pbv1.ReadResourceRequest{Type: r.def.name, State: state})
+	out, err := c.Client.ReadResource(ctx, &pbv1.ReadResourceRequest{
+		Type: r.def.name, State: state, Private: getPrivate(ctx, &resp.Diagnostics, req.Private),
+	})
 	if err != nil {
 		resp.Diagnostics.AddError(r.title("ReadResource failed"), rpcError(c, err))
 		return
@@ -93,6 +96,7 @@ func (r *polyResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 		return
 	}
 	resp.State.Raw = v
+	r.setPrivate(ctx, &resp.Diagnostics, resp.Private, "ReadResource", out.Private)
 }
 
 func (r *polyResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -115,6 +119,7 @@ func (r *polyResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	}
 	out, err := c.Client.UpdateResource(ctx, &pbv1.UpdateResourceRequest{
 		Type: r.def.name, Prior: prior, Planned: planned, Config: cfg, Unknown: unknown,
+		Private: getPrivate(ctx, &resp.Diagnostics, req.Private),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError(r.title("UpdateResource failed"), rpcError(c, err))
@@ -130,6 +135,7 @@ func (r *polyResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	}
 	r.checkPlanKept(&resp.Diagnostics, "UpdateResource", req.Plan.Raw, state)
 	resp.State.Raw = state
+	r.setPrivate(ctx, &resp.Diagnostics, resp.Private, "UpdateResource", out.Private)
 }
 
 func (r *polyResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -142,7 +148,9 @@ func (r *polyResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	if !r.ok(&resp.Diagnostics, "encoding the prior state", err) {
 		return
 	}
-	out, err := c.Client.DeleteResource(ctx, &pbv1.DeleteResourceRequest{Type: r.def.name, Prior: prior})
+	out, err := c.Client.DeleteResource(ctx, &pbv1.DeleteResourceRequest{
+		Type: r.def.name, Prior: prior, Private: getPrivate(ctx, &resp.Diagnostics, req.Private),
+	})
 	if err != nil {
 		resp.Diagnostics.AddError(r.title("DeleteResource failed"), rpcError(c, err))
 		return
@@ -175,6 +183,7 @@ func (r *polyResource) ImportState(ctx context.Context, req resource.ImportState
 		return
 	}
 	resp.State.Raw = v
+	r.setPrivate(ctx, &resp.Diagnostics, resp.Private, "ImportResource", out.Private)
 }
 
 // decodeState validates a provider response against the schema.

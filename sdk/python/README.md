@@ -100,6 +100,17 @@ class Firewall(Resource):
   `tags: dict[str, str] = attr(validate_each=v.length(max=64))`. Errors name the element (`tags["env"]`).
 - Use `v.size`, not a bare `size` import: a field called `size` would shadow it inside the class body.
 
+## Private state
+
+```python
+def update(self, prior, ctx):
+    api.put(self.id, self, if_match=ctx.private.get("etag"))
+    ctx.private["etag"] = api.last_etag
+```
+
+`ctx.private` is a dict stored with the resource but never shown to users or usable in configuration. Changes in
+`create`, `read`, `update` and `import_` are saved; `plan` and `delete` can only read it.
+
 ## Planning
 
 ```python

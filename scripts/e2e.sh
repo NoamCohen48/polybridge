@@ -176,9 +176,17 @@ echo "edited by hand" > "$FILES/greeting.txt"
 code=$(plan_code -var 'content=updated by terraform')
 [[ "$code" == "2" ]] || { cat "$WORK/plan.txt"; die "drift not detected"; }
 ok "drift detected by ReadResource"
+grep -q "File changed outside Terraform" "$WORK/plan.txt" || { cat "$WORK/plan.txt"; die "expected the private-state drift warning"; }
+ok "private state: provider compared the file with the hash it stored at write time"
 tf apply -auto-approve -var "root=$FILES" -var 'content=updated by terraform' > /dev/null
 [[ "$(cat "$FILES/greeting.txt")" == "updated by terraform" ]] || die "drift not corrected"
-ok "drift corrected"
+plan_code -var 'content=updated by terraform' > /dev/null
+grep -q "File changed outside Terraform" "$WORK/plan.txt" && { cat "$WORK/plan.txt"; die "warning should stop after apply"; }
+# State stores private data base64-encoded, and the framework base64-encodes each key's value inside it.
+python3 -c 'import base64 as b,json,sys; r=[r for r in json.load(open(sys.argv[1]))["resources"] if r["mode"]=="managed"][0]
+print(b.b64decode(json.loads(b.b64decode(r["instances"][0]["private"]))["polybridge"]).decode())' "$WORK/terraform.tfstate" \
+  | grep -q '"written_sha256"' || die "private state not stored in the state file"
+ok "drift corrected; no warning once rewritten; private data stored in state"
 
 step "drift: file deleted outside terraform"
 rm "$FILES/greeting.txt"
