@@ -13,6 +13,7 @@ import (
 	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	pschema "github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
@@ -163,6 +164,10 @@ func resourceAttr(a *pbv1.Attribute, s scope) (rschema.Attribute, error) {
 	if err := s.check(a); err != nil {
 		return nil, err
 	}
+	cs, err := compile(a, s)
+	if err != nil {
+		return nil, err
+	}
 	h := a.GetPlan()
 	d, dep := a.Description, a.DeprecationMessage
 	req, opt, comp, sens := a.Required, a.Optional, a.Computed, a.Sensitive
@@ -177,11 +182,11 @@ func resourceAttr(a *pbv1.Attribute, s scope) (rschema.Attribute, error) {
 		case pbv1.NestedAttributes_NESTING_SINGLE:
 			return rschema.SingleNestedAttribute{Attributes: inner, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, PlanModifiers: objectMods(h)}, nil
 		case pbv1.NestedAttributes_NESTING_LIST:
-			return rschema.ListNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, PlanModifiers: listMods(h)}, nil
+			return rschema.ListNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.List](cs), PlanModifiers: listMods(h)}, nil
 		case pbv1.NestedAttributes_NESTING_SET:
-			return rschema.SetNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, PlanModifiers: setMods(h)}, nil
+			return rschema.SetNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Set](cs), PlanModifiers: setMods(h)}, nil
 		case pbv1.NestedAttributes_NESTING_MAP:
-			return rschema.MapNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, PlanModifiers: mapMods(h)}, nil
+			return rschema.MapNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Map](cs), PlanModifiers: mapMods(h)}, nil
 		}
 	}
 
@@ -191,19 +196,19 @@ func resourceAttr(a *pbv1.Attribute, s scope) (rschema.Attribute, error) {
 	}
 	switch tt := t.(type) {
 	case types.ListType:
-		return rschema.ListAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, PlanModifiers: listMods(h)}, nil
+		return rschema.ListAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.List](cs), PlanModifiers: listMods(h)}, nil
 	case types.SetType:
-		return rschema.SetAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, PlanModifiers: setMods(h)}, nil
+		return rschema.SetAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Set](cs), PlanModifiers: setMods(h)}, nil
 	case types.MapType:
-		return rschema.MapAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, PlanModifiers: mapMods(h)}, nil
+		return rschema.MapAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Map](cs), PlanModifiers: mapMods(h)}, nil
 	case types.ObjectType:
 		return rschema.ObjectAttribute{AttributeTypes: tt.AttrTypes, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, PlanModifiers: objectMods(h)}, nil
 	}
 	switch t {
 	case types.StringType:
-		return rschema.StringAttribute{Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, PlanModifiers: stringMods(h)}, nil
+		return rschema.StringAttribute{Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.String](cs), PlanModifiers: stringMods(h)}, nil
 	case types.NumberType:
-		return rschema.NumberAttribute{Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, PlanModifiers: numberMods(h)}, nil
+		return rschema.NumberAttribute{Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Number](cs), PlanModifiers: numberMods(h)}, nil
 	case types.BoolType:
 		return rschema.BoolAttribute{Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, PlanModifiers: boolMods(h)}, nil
 	}
@@ -238,6 +243,10 @@ func dataSourceAttr(a *pbv1.Attribute, s scope) (dschema.Attribute, error) {
 	if err := s.check(a); err != nil {
 		return nil, err
 	}
+	cs, err := compile(a, s)
+	if err != nil {
+		return nil, err
+	}
 	d, dep := a.Description, a.DeprecationMessage
 	req, opt, comp, sens := a.Required, a.Optional, a.Computed, a.Sensitive
 
@@ -251,11 +260,11 @@ func dataSourceAttr(a *pbv1.Attribute, s scope) (dschema.Attribute, error) {
 		case pbv1.NestedAttributes_NESTING_SINGLE:
 			return dschema.SingleNestedAttribute{Attributes: inner, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
 		case pbv1.NestedAttributes_NESTING_LIST:
-			return dschema.ListNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+			return dschema.ListNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.List](cs)}, nil
 		case pbv1.NestedAttributes_NESTING_SET:
-			return dschema.SetNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+			return dschema.SetNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Set](cs)}, nil
 		case pbv1.NestedAttributes_NESTING_MAP:
-			return dschema.MapNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+			return dschema.MapNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Map](cs)}, nil
 		}
 	}
 
@@ -265,19 +274,19 @@ func dataSourceAttr(a *pbv1.Attribute, s scope) (dschema.Attribute, error) {
 	}
 	switch tt := t.(type) {
 	case types.ListType:
-		return dschema.ListAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+		return dschema.ListAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.List](cs)}, nil
 	case types.SetType:
-		return dschema.SetAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+		return dschema.SetAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Set](cs)}, nil
 	case types.MapType:
-		return dschema.MapAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+		return dschema.MapAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Map](cs)}, nil
 	case types.ObjectType:
 		return dschema.ObjectAttribute{AttributeTypes: tt.AttrTypes, Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
 	}
 	switch t {
 	case types.StringType:
-		return dschema.StringAttribute{Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+		return dschema.StringAttribute{Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.String](cs)}, nil
 	case types.NumberType:
-		return dschema.NumberAttribute{Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+		return dschema.NumberAttribute{Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Number](cs)}, nil
 	case types.BoolType:
 		return dschema.BoolAttribute{Required: req, Optional: opt, Computed: comp, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
 	}
@@ -308,6 +317,10 @@ func providerAttr(a *pbv1.Attribute, s scope) (pschema.Attribute, error) {
 	if err := s.check(a); err != nil {
 		return nil, err
 	}
+	cs, err := compile(a, s)
+	if err != nil {
+		return nil, err
+	}
 	d, dep := a.Description, a.DeprecationMessage
 	req, opt, sens := a.Required, a.Optional, a.Sensitive
 
@@ -321,11 +334,11 @@ func providerAttr(a *pbv1.Attribute, s scope) (pschema.Attribute, error) {
 		case pbv1.NestedAttributes_NESTING_SINGLE:
 			return pschema.SingleNestedAttribute{Attributes: inner, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
 		case pbv1.NestedAttributes_NESTING_LIST:
-			return pschema.ListNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+			return pschema.ListNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.List](cs)}, nil
 		case pbv1.NestedAttributes_NESTING_SET:
-			return pschema.SetNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+			return pschema.SetNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Set](cs)}, nil
 		case pbv1.NestedAttributes_NESTING_MAP:
-			return pschema.MapNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+			return pschema.MapNestedAttribute{NestedObject: obj, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Map](cs)}, nil
 		}
 	}
 
@@ -335,19 +348,19 @@ func providerAttr(a *pbv1.Attribute, s scope) (pschema.Attribute, error) {
 	}
 	switch tt := t.(type) {
 	case types.ListType:
-		return pschema.ListAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+		return pschema.ListAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.List](cs)}, nil
 	case types.SetType:
-		return pschema.SetAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+		return pschema.SetAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Set](cs)}, nil
 	case types.MapType:
-		return pschema.MapAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+		return pschema.MapAttribute{ElementType: tt.ElemType, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Map](cs)}, nil
 	case types.ObjectType:
 		return pschema.ObjectAttribute{AttributeTypes: tt.AttrTypes, Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
 	}
 	switch t {
 	case types.StringType:
-		return pschema.StringAttribute{Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+		return pschema.StringAttribute{Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.String](cs)}, nil
 	case types.NumberType:
-		return pschema.NumberAttribute{Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
+		return pschema.NumberAttribute{Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep, Validators: as[validator.Number](cs)}, nil
 	case types.BoolType:
 		return pschema.BoolAttribute{Required: req, Optional: opt, Sensitive: sens, Description: d, MarkdownDescription: d, DeprecationMessage: dep}, nil
 	}

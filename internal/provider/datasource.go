@@ -11,8 +11,9 @@ import (
 )
 
 type polyDataSource struct {
-	b   *Bridge
-	def *dataSourceDef
+	b    *Bridge
+	def  *dataSourceDef
+	caps *pbv1.Capabilities
 }
 
 var _ datasource.DataSource = (*polyDataSource)(nil)

@@ -74,6 +74,21 @@ class ProviderServiceStub:
                 request_serializer=polybridge_dot_v1_dot_provider__pb2.ReadDataSourceRequest.SerializeToString,
                 response_deserializer=polybridge_dot_v1_dot_provider__pb2.ReadDataSourceResponse.FromString,
                 _registered_method=True)
+        self.ValidateProviderConfig = channel.unary_unary(
+                '/polybridge.v1.ProviderService/ValidateProviderConfig',
+                request_serializer=polybridge_dot_v1_dot_provider__pb2.ValidateProviderConfigRequest.SerializeToString,
+                response_deserializer=polybridge_dot_v1_dot_provider__pb2.ValidateProviderConfigResponse.FromString,
+                _registered_method=True)
+        self.ValidateResourceConfig = channel.unary_unary(
+                '/polybridge.v1.ProviderService/ValidateResourceConfig',
+                request_serializer=polybridge_dot_v1_dot_provider__pb2.ValidateResourceConfigRequest.SerializeToString,
+                response_deserializer=polybridge_dot_v1_dot_provider__pb2.ValidateResourceConfigResponse.FromString,
+                _registered_method=True)
+        self.ValidateDataSourceConfig = channel.unary_unary(
+                '/polybridge.v1.ProviderService/ValidateDataSourceConfig',
+                request_serializer=polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigRequest.SerializeToString,
+                response_deserializer=polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigResponse.FromString,
+                _registered_method=True)
 
 
 class ProviderServiceServicer:
@@ -133,6 +148,30 @@ class ProviderServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ValidateProviderConfig(self, request, context):
+        """Optional custom validation, only called when capabilities.validate_config
+        is true. Declarative validators and config rules in the schema are checked
+        by the shim without calling the provider; use these for anything else.
+        They run during `validate` and `plan`, BEFORE ConfigureProvider, and the
+        config may contain unknown values (listed in `unknown`): skip checks
+        that depend on them.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ValidateResourceConfig(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ValidateDataSourceConfig(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_ProviderServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -175,6 +214,21 @@ def add_ProviderServiceServicer_to_server(servicer, server):
                     servicer.ReadDataSource,
                     request_deserializer=polybridge_dot_v1_dot_provider__pb2.ReadDataSourceRequest.FromString,
                     response_serializer=polybridge_dot_v1_dot_provider__pb2.ReadDataSourceResponse.SerializeToString,
+            ),
+            'ValidateProviderConfig': grpc.unary_unary_rpc_method_handler(
+                    servicer.ValidateProviderConfig,
+                    request_deserializer=polybridge_dot_v1_dot_provider__pb2.ValidateProviderConfigRequest.FromString,
+                    response_serializer=polybridge_dot_v1_dot_provider__pb2.ValidateProviderConfigResponse.SerializeToString,
+            ),
+            'ValidateResourceConfig': grpc.unary_unary_rpc_method_handler(
+                    servicer.ValidateResourceConfig,
+                    request_deserializer=polybridge_dot_v1_dot_provider__pb2.ValidateResourceConfigRequest.FromString,
+                    response_serializer=polybridge_dot_v1_dot_provider__pb2.ValidateResourceConfigResponse.SerializeToString,
+            ),
+            'ValidateDataSourceConfig': grpc.unary_unary_rpc_method_handler(
+                    servicer.ValidateDataSourceConfig,
+                    request_deserializer=polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigRequest.FromString,
+                    response_serializer=polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -393,6 +447,87 @@ class ProviderService:
             '/polybridge.v1.ProviderService/ReadDataSource',
             polybridge_dot_v1_dot_provider__pb2.ReadDataSourceRequest.SerializeToString,
             polybridge_dot_v1_dot_provider__pb2.ReadDataSourceResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ValidateProviderConfig(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/polybridge.v1.ProviderService/ValidateProviderConfig',
+            polybridge_dot_v1_dot_provider__pb2.ValidateProviderConfigRequest.SerializeToString,
+            polybridge_dot_v1_dot_provider__pb2.ValidateProviderConfigResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ValidateResourceConfig(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/polybridge.v1.ProviderService/ValidateResourceConfig',
+            polybridge_dot_v1_dot_provider__pb2.ValidateResourceConfigRequest.SerializeToString,
+            polybridge_dot_v1_dot_provider__pb2.ValidateResourceConfigResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ValidateDataSourceConfig(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/polybridge.v1.ProviderService/ValidateDataSourceConfig',
+            polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigRequest.SerializeToString,
+            polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -50,4 +50,38 @@ if __name__ == "__main__":
 - `python provider.py --schema` prints the schema.
 - Handlers may be `async def`.
 
+## Validation
+
+```python
+from polybridge import validators as v
+
+
+class Rule(Model):
+    proto: str = attr(validate=v.one_of("tcp", "udp"))
+    port: int = attr(validate=v.between(1, 65535))  # int fields also reject 1.5
+    name: str = attr(validate=[v.length(1, 64), v.matches(r"^[a-z-]+$", "must be lowercase")])
+
+
+class Firewall(Resource):
+    __rules__ = (v.exactly_one_of("cidr", "any"),)
+
+    rules: list[Rule] = attr(validate=v.size(min=1, max=50))
+    cidr: str | None = None
+    any: bool | None = None
+
+    def validate(self, ctx):  # optional custom checks; self is the config
+        if self.rules is Unknown:
+            return
+        for i, r in enumerate(self.rules):
+            if r.port is not Unknown and r.port == 22 and r.proto == "udp":
+                ctx.error("SSH is TCP", attribute=("rules", i, "proto"))
+```
+
+- `length`, `matches` (RE2 syntax), `one_of`, `between`, `size` and the rules (`conflicting`,
+  `required_together`, `at_least_one_of`, `exactly_one_of`) are part of the schema. The shim checks them at plan
+  time without running your code.
+- `validate()` runs at plan time, before `configure`. Values that depend on other resources are `Unknown`, so skip
+  checks on them. `ctx.error()` reports several problems at once; `raise ProviderError` stops at the first.
+- Use `v.size`, not a bare `size` import: a field called `size` would shadow it inside the class body.
+
 Development: `uv sync`, `uv run pytest`, `uv run ruff check`, `uv run ruff format`.

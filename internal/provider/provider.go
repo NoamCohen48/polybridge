@@ -81,7 +81,7 @@ func (p *polyProvider) DataSources(ctx context.Context) []func() datasource.Data
 	var out []func() datasource.DataSource
 	for _, name := range sortedNames(built.dataSources) {
 		def := built.dataSources[name]
-		out = append(out, func() datasource.DataSource { return &polyDataSource{b: p.b, def: def} })
+		out = append(out, func() datasource.DataSource { return &polyDataSource{b: p.b, def: def, caps: built.caps} })
 	}
 	return out
 }

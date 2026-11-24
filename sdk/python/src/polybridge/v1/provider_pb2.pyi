@@ -26,10 +26,12 @@ class GetSchemaResponse(_message.Message):
     def __init__(self, protocol_version: _Optional[str] = ..., schema: _Optional[_Union[Schema, _Mapping]] = ..., capabilities: _Optional[_Union[Capabilities, _Mapping]] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
 
 class Capabilities(_message.Message):
-    __slots__ = ("import_resource",)
+    __slots__ = ("import_resource", "validate_config")
     IMPORT_RESOURCE_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_CONFIG_FIELD_NUMBER: _ClassVar[int]
     import_resource: bool
-    def __init__(self, import_resource: _Optional[bool] = ...) -> None: ...
+    validate_config: bool
+    def __init__(self, import_resource: _Optional[bool] = ..., validate_config: _Optional[bool] = ...) -> None: ...
 
 class Schema(_message.Message):
     __slots__ = ("provider", "resources", "data_sources")
@@ -66,7 +68,7 @@ class ResourceSchema(_message.Message):
     def __init__(self, version: _Optional[int] = ..., description: _Optional[str] = ..., block: _Optional[_Union[Block, _Mapping]] = ...) -> None: ...
 
 class Block(_message.Message):
-    __slots__ = ("attributes",)
+    __slots__ = ("attributes", "rules")
     class AttributesEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -75,11 +77,33 @@ class Block(_message.Message):
         value: Attribute
         def __init__(self, key: _Optional[str] = ..., value: _Optional[_Union[Attribute, _Mapping]] = ...) -> None: ...
     ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
+    RULES_FIELD_NUMBER: _ClassVar[int]
     attributes: _containers.MessageMap[str, Attribute]
-    def __init__(self, attributes: _Optional[_Mapping[str, Attribute]] = ...) -> None: ...
+    rules: _containers.RepeatedCompositeFieldContainer[ConfigRule]
+    def __init__(self, attributes: _Optional[_Mapping[str, Attribute]] = ..., rules: _Optional[_Iterable[_Union[ConfigRule, _Mapping]]] = ...) -> None: ...
+
+class ConfigRule(_message.Message):
+    __slots__ = ("kind", "attributes")
+    class Kind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+        __slots__ = ()
+        KIND_UNSPECIFIED: _ClassVar[ConfigRule.Kind]
+        KIND_CONFLICTING: _ClassVar[ConfigRule.Kind]
+        KIND_REQUIRED_TOGETHER: _ClassVar[ConfigRule.Kind]
+        KIND_AT_LEAST_ONE_OF: _ClassVar[ConfigRule.Kind]
+        KIND_EXACTLY_ONE_OF: _ClassVar[ConfigRule.Kind]
+    KIND_UNSPECIFIED: ConfigRule.Kind
+    KIND_CONFLICTING: ConfigRule.Kind
+    KIND_REQUIRED_TOGETHER: ConfigRule.Kind
+    KIND_AT_LEAST_ONE_OF: ConfigRule.Kind
+    KIND_EXACTLY_ONE_OF: ConfigRule.Kind
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
+    kind: ConfigRule.Kind
+    attributes: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, kind: _Optional[_Union[ConfigRule.Kind, str]] = ..., attributes: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class Attribute(_message.Message):
-    __slots__ = ("type", "nested", "description", "required", "optional", "computed", "sensitive", "deprecation_message", "plan")
+    __slots__ = ("type", "nested", "description", "required", "optional", "computed", "sensitive", "deprecation_message", "plan", "validators")
     TYPE_FIELD_NUMBER: _ClassVar[int]
     NESTED_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
@@ -89,6 +113,7 @@ class Attribute(_message.Message):
     SENSITIVE_FIELD_NUMBER: _ClassVar[int]
     DEPRECATION_MESSAGE_FIELD_NUMBER: _ClassVar[int]
     PLAN_FIELD_NUMBER: _ClassVar[int]
+    VALIDATORS_FIELD_NUMBER: _ClassVar[int]
     type: Type
     nested: NestedAttributes
     description: str
@@ -98,7 +123,60 @@ class Attribute(_message.Message):
     sensitive: bool
     deprecation_message: str
     plan: PlanHints
-    def __init__(self, type: _Optional[_Union[Type, _Mapping]] = ..., nested: _Optional[_Union[NestedAttributes, _Mapping]] = ..., description: _Optional[str] = ..., required: _Optional[bool] = ..., optional: _Optional[bool] = ..., computed: _Optional[bool] = ..., sensitive: _Optional[bool] = ..., deprecation_message: _Optional[str] = ..., plan: _Optional[_Union[PlanHints, _Mapping]] = ...) -> None: ...
+    validators: _containers.RepeatedCompositeFieldContainer[Validator]
+    def __init__(self, type: _Optional[_Union[Type, _Mapping]] = ..., nested: _Optional[_Union[NestedAttributes, _Mapping]] = ..., description: _Optional[str] = ..., required: _Optional[bool] = ..., optional: _Optional[bool] = ..., computed: _Optional[bool] = ..., sensitive: _Optional[bool] = ..., deprecation_message: _Optional[str] = ..., plan: _Optional[_Union[PlanHints, _Mapping]] = ..., validators: _Optional[_Iterable[_Union[Validator, _Mapping]]] = ...) -> None: ...
+
+class Validator(_message.Message):
+    __slots__ = ("length", "pattern", "one_of", "range", "integer", "size")
+    class Length(_message.Message):
+        __slots__ = ("min", "max")
+        MIN_FIELD_NUMBER: _ClassVar[int]
+        MAX_FIELD_NUMBER: _ClassVar[int]
+        min: int
+        max: int
+        def __init__(self, min: _Optional[int] = ..., max: _Optional[int] = ...) -> None: ...
+    class Pattern(_message.Message):
+        __slots__ = ("regex", "message")
+        REGEX_FIELD_NUMBER: _ClassVar[int]
+        MESSAGE_FIELD_NUMBER: _ClassVar[int]
+        regex: str
+        message: str
+        def __init__(self, regex: _Optional[str] = ..., message: _Optional[str] = ...) -> None: ...
+    class OneOf(_message.Message):
+        __slots__ = ("values",)
+        VALUES_FIELD_NUMBER: _ClassVar[int]
+        values: _containers.RepeatedScalarFieldContainer[str]
+        def __init__(self, values: _Optional[_Iterable[str]] = ...) -> None: ...
+    class Range(_message.Message):
+        __slots__ = ("min", "max")
+        MIN_FIELD_NUMBER: _ClassVar[int]
+        MAX_FIELD_NUMBER: _ClassVar[int]
+        min: str
+        max: str
+        def __init__(self, min: _Optional[str] = ..., max: _Optional[str] = ...) -> None: ...
+    class Integer(_message.Message):
+        __slots__ = ()
+        def __init__(self) -> None: ...
+    class Size(_message.Message):
+        __slots__ = ("min", "max")
+        MIN_FIELD_NUMBER: _ClassVar[int]
+        MAX_FIELD_NUMBER: _ClassVar[int]
+        min: int
+        max: int
+        def __init__(self, min: _Optional[int] = ..., max: _Optional[int] = ...) -> None: ...
+    LENGTH_FIELD_NUMBER: _ClassVar[int]
+    PATTERN_FIELD_NUMBER: _ClassVar[int]
+    ONE_OF_FIELD_NUMBER: _ClassVar[int]
+    RANGE_FIELD_NUMBER: _ClassVar[int]
+    INTEGER_FIELD_NUMBER: _ClassVar[int]
+    SIZE_FIELD_NUMBER: _ClassVar[int]
+    length: Validator.Length
+    pattern: Validator.Pattern
+    one_of: Validator.OneOf
+    range: Validator.Range
+    integer: Validator.Integer
+    size: Validator.Size
+    def __init__(self, length: _Optional[_Union[Validator.Length, _Mapping]] = ..., pattern: _Optional[_Union[Validator.Pattern, _Mapping]] = ..., one_of: _Optional[_Union[Validator.OneOf, _Mapping]] = ..., range: _Optional[_Union[Validator.Range, _Mapping]] = ..., integer: _Optional[_Union[Validator.Integer, _Mapping]] = ..., size: _Optional[_Union[Validator.Size, _Mapping]] = ...) -> None: ...
 
 class NestedAttributes(_message.Message):
     __slots__ = ("nesting", "attributes")
@@ -329,3 +407,49 @@ class ReadDataSourceResponse(_message.Message):
     state: bytes
     diagnostics: _containers.RepeatedCompositeFieldContainer[Diagnostic]
     def __init__(self, state: _Optional[bytes] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
+
+class ValidateProviderConfigRequest(_message.Message):
+    __slots__ = ("config", "unknown")
+    CONFIG_FIELD_NUMBER: _ClassVar[int]
+    UNKNOWN_FIELD_NUMBER: _ClassVar[int]
+    config: bytes
+    unknown: _containers.RepeatedCompositeFieldContainer[Path]
+    def __init__(self, config: _Optional[bytes] = ..., unknown: _Optional[_Iterable[_Union[Path, _Mapping]]] = ...) -> None: ...
+
+class ValidateProviderConfigResponse(_message.Message):
+    __slots__ = ("diagnostics",)
+    DIAGNOSTICS_FIELD_NUMBER: _ClassVar[int]
+    diagnostics: _containers.RepeatedCompositeFieldContainer[Diagnostic]
+    def __init__(self, diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
+
+class ValidateResourceConfigRequest(_message.Message):
+    __slots__ = ("type", "config", "unknown")
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    CONFIG_FIELD_NUMBER: _ClassVar[int]
+    UNKNOWN_FIELD_NUMBER: _ClassVar[int]
+    type: str
+    config: bytes
+    unknown: _containers.RepeatedCompositeFieldContainer[Path]
+    def __init__(self, type: _Optional[str] = ..., config: _Optional[bytes] = ..., unknown: _Optional[_Iterable[_Union[Path, _Mapping]]] = ...) -> None: ...
+
+class ValidateResourceConfigResponse(_message.Message):
+    __slots__ = ("diagnostics",)
+    DIAGNOSTICS_FIELD_NUMBER: _ClassVar[int]
+    diagnostics: _containers.RepeatedCompositeFieldContainer[Diagnostic]
+    def __init__(self, diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
+
+class ValidateDataSourceConfigRequest(_message.Message):
+    __slots__ = ("type", "config", "unknown")
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    CONFIG_FIELD_NUMBER: _ClassVar[int]
+    UNKNOWN_FIELD_NUMBER: _ClassVar[int]
+    type: str
+    config: bytes
+    unknown: _containers.RepeatedCompositeFieldContainer[Path]
+    def __init__(self, type: _Optional[str] = ..., config: _Optional[bytes] = ..., unknown: _Optional[_Iterable[_Union[Path, _Mapping]]] = ...) -> None: ...
+
+class ValidateDataSourceConfigResponse(_message.Message):
+    __slots__ = ("diagnostics",)
+    DIAGNOSTICS_FIELD_NUMBER: _ClassVar[int]
+    diagnostics: _containers.RepeatedCompositeFieldContainer[Diagnostic]
+    def __init__(self, diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...

@@ -19,6 +19,7 @@ if __name__ == "__main__":
     app.serve()
 """
 
+from . import validators
 from .codec import Key
 from .model import Model, SchemaError, Unknown, attr
 from .provider import Context, DataSource, NotFound, Provider, ProviderError, Resource
@@ -35,4 +36,5 @@ __all__ = [
     "SchemaError",
     "Unknown",
     "attr",
+    "validators",
 ]

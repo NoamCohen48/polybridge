@@ -194,6 +194,40 @@ ok "error diagnostic shown: File already exists"
 rm -f "$FILES/conflict.txt"
 tf apply -auto-approve -var "root=$FILES" -var 'content=updated by terraform' -var 'file_name=renamed.txt' > /dev/null
 
+# ---------------------------------------------------------------- validation
+# Every plan below must fail at plan time with the given message. The current
+# resource vars are content/file_name as set by the steps above.
+CUR=(-var 'content=updated by terraform' -var 'file_name=renamed.txt')
+plan_fails() {
+  local want="$1"; shift
+  local code; code=$(plan_code "${CUR[@]}" "$@")
+  # Engines wrap long messages, so match against whitespace-normalised output.
+  [[ "$code" == "1" ]] && tr -s ' \n' '  ' < "$WORK/plan.txt" | grep -qF -- "$want" || { cat "$WORK/plan.txt"; die "expected the plan to fail with: $want"; }
+}
+
+step "validation: declarative validators, checked by the shim"
+plan_fails 'Attribute acl.access must be one of: "r", "rw", got: "admin"' -var 'acl=[{user="eve",access="admin"}]'
+ok "one_of inside a set-nested attribute (acl.access)"
+plan_fails 'must be an octal file mode such as "0644", got: "999"' -var 'mode=999'
+ok "pattern with a custom message (mode)"
+plan_fails 'must contain at most 5 elements, got: 6' \
+  -var "extras=[$(for i in 1 2 3 4 5 6; do printf '{name="x%s.txt",content=""},' $i; done)]"
+ok "size on a list-nested attribute (extra_files)"
+
+step "validation: config rule across attributes"
+plan_fails 'Only one of mode, executable may be set' -var 'mode=0600' -var 'executable=true'
+ok "conflicting(mode, executable)"
+
+step "validation: custom validate() in the provider"
+plan_fails 'Duplicate file name' -var 'extras=[{name="a.txt",content=""},{name="a.txt",content=""}]'
+ok "error from ValidateResourceConfig at plan time"
+
+step "validation: valid values apply"
+tf apply -auto-approve -var "root=$FILES" "${CUR[@]}" -var 'mode=0600' > "$WORK/apply-mode.txt" || { cat "$WORK/apply-mode.txt"; die "apply with mode failed"; }
+[[ "$(stat -c %a "$FILES/renamed.txt")" == "600" ]] || die "mode not applied: $(stat -c %a "$FILES/renamed.txt")"
+[[ "$(plan_code "${CUR[@]}" -var 'mode=0600')" == "0" ]] || { cat "$WORK/plan.txt"; die "expected no changes"; }
+ok "mode=0600 applied, no diff afterwards"
+
 # ---------------------------------------------------------------- destroy
 step "destroy"
 tf destroy -auto-approve -var "root=$FILES" -var 'content=updated by terraform' -var 'file_name=renamed.txt' > /dev/null

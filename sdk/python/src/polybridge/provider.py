@@ -88,6 +88,11 @@ class Context:
         """Show a warning to the Terraform user."""
         self._diagnostics.append(_diag(pb.Diagnostic.SEVERITY_WARNING, summary, detail, attribute))
 
+    def error(self, summary: str, detail: str = "", attribute: str | PathT | None = None) -> None:
+        """Report an error and keep going, e.g. to list every problem from ``validate()``.
+        The operation fails once the handler returns. Raise ``ProviderError`` to stop at once."""
+        self._diagnostics.append(_diag(pb.Diagnostic.SEVERITY_ERROR, summary, detail, attribute))
+
     def _request(self) -> Context:
         """A per-request view: shared attributes, separate diagnostics."""
         return Context(self._shared)
@@ -108,6 +113,13 @@ class Resource(Model):
     - ``update(self, prior, ctx)``: ``self`` is the plan, ``prior`` the state.
     - ``delete(self, ctx)``: ``self`` is the state.
     - ``import_(cls, id, ctx)``: optional classmethod; return the object for ``id``.
+    - ``validate(self, ctx)``: optional custom checks beyond ``attr(validate=...)``
+      and ``__rules__``. ``self`` is the configuration as written: computed
+      fields are None, and values that depend on other resources are
+      ``Unknown``, so skip checks on those. It runs during ``validate`` and
+      ``plan``, before ``configure``, so ``ctx`` has no shared attributes yet.
+      Report problems with ``ctx.error(...)`` (all of them) or ``raise
+      ProviderError(...)`` (the first). Provider config models can define it too.
     """
 
     def create(self, ctx: Context) -> Resource | None:
@@ -128,7 +140,8 @@ class Resource(Model):
 
 class DataSource(Model):
     """A data source. ``read(self, ctx)``: ``self`` holds the configuration;
-    fill in the computed fields and return it."""
+    fill in the computed fields and return it. Optional ``validate(self, ctx)``
+    as for Resource."""
 
     def read(self, ctx: Context) -> DataSource | None:
         raise NotImplementedError(f"{type(self).__name__}.read() is not implemented")
@@ -136,6 +149,11 @@ class DataSource(Model):
 
 def _supports_import(cls: type[Resource]) -> bool:
     return callable(getattr(cls, "import_", None))
+
+
+def _validator_of(cls: type[Model] | None) -> Callable[..., Any] | None:
+    fn = getattr(cls, "validate", None) if cls is not None else None
+    return fn if callable(fn) else None
 
 
 # ---------------------------------------------------------------- provider
@@ -197,7 +215,11 @@ class Provider:
             protocol_version=PROTOCOL_VERSION,
             schema=s,
             capabilities=pb.Capabilities(
-                import_resource=any(_supports_import(c) for c in self.resources.values())
+                import_resource=any(_supports_import(c) for c in self.resources.values()),
+                validate_config=any(
+                    _validator_of(c)
+                    for c in [self.config_model, *self.resources.values(), *self.data_sources.values()]
+                ),
             ),
         )
 
@@ -430,12 +452,45 @@ class Servicer(rpc.ProviderServiceServicer):
 
         return self._handle(pb.ImportResourceResponse, "import", body)
 
+    def _validate(self, cls: type[Model] | None, request: Any, ctx: Context) -> None:
+        if _validator_of(cls) is None:
+            return
+        try:
+            obj = decode(cls, request.config, list(request.unknown))
+        except ValueError_:
+            return  # a value of the wrong shape: the shim's own checks report it
+        self._call(f"{cls.__name__}.validate", lambda: obj.validate(ctx), ctx)  # type: ignore[attr-defined]
+
+    def ValidateProviderConfig(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            self._validate(self.p.config_model, request, ctx)
+            return {}
+
+        return self._handle(pb.ValidateProviderConfigResponse, "validate", body)
+
+    def ValidateResourceConfig(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            self._validate(self._resource(request.type), request, ctx)
+            return {}
+
+        return self._handle(pb.ValidateResourceConfigResponse, "validate", body)
+
+    def ValidateDataSourceConfig(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            self._validate(self._data_source(request.type), request, ctx)
+            return {}
+
+        return self._handle(pb.ValidateDataSourceConfigResponse, "validate", body)
+
+    def _data_source(self, type_name: str) -> type[DataSource]:
+        try:
+            return self.p.data_sources[type_name]
+        except KeyError:
+            raise ProviderError(f"Unknown data source {type_name!r}") from None
+
     def ReadDataSource(self, request, context):
         def body(ctx: Context) -> dict[str, Any]:
-            try:
-                cls = self.p.data_sources[request.type]
-            except KeyError:
-                raise ProviderError(f"Unknown data source {request.type!r}") from None
+            cls = self._data_source(request.type)
             cfg = decode(cls, request.config, list(request.unknown))
             what = f"{cls.__name__}.read"
             out = self._call(what, lambda: cfg.read(ctx), ctx)

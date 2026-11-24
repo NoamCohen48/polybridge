@@ -43,6 +43,16 @@ service ProviderService {
 
   // Data sources.
   rpc ReadDataSource(ReadDataSourceRequest) returns (ReadDataSourceResponse);
+
+  // Optional custom validation, only called when capabilities.validate_config
+  // is true. Declarative validators and config rules in the schema are checked
+  // by the shim without calling the provider; use these for anything else.
+  // They run during `validate` and `plan`, BEFORE ConfigureProvider, and the
+  // config may contain unknown values (listed in `unknown`): skip checks
+  // that depend on them.
+  rpc ValidateProviderConfig(ValidateProviderConfigRequest) returns (ValidateProviderConfigResponse);
+  rpc ValidateResourceConfig(ValidateResourceConfigRequest) returns (ValidateResourceConfigResponse);
+  rpc ValidateDataSourceConfig(ValidateDataSourceConfigRequest) returns (ValidateDataSourceConfigResponse);
 }
 
 // ---------------------------------------------------------------- schema
@@ -62,6 +72,8 @@ message GetSchemaResponse {
 
 message Capabilities {
   bool import_resource = 1;
+  // The provider implements the Validate*Config RPCs.
+  bool validate_config = 2;
 }
 
 message Schema {
@@ -81,6 +93,24 @@ message ResourceSchema {
 
 message Block {
   map<string, Attribute> attributes = 1;
+  // Checks across top-level attributes, enforced by the shim.
+  repeated ConfigRule rules = 2;
+}
+
+// A check across several top-level attributes of a block. An attribute counts
+// as "set" when its configured value is not null.
+message ConfigRule {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_CONFLICTING = 1;        // at most one of them may be set
+    KIND_REQUIRED_TOGETHER = 2;  // all of them or none
+    KIND_AT_LEAST_ONE_OF = 3;    // one or more must be set
+    KIND_EXACTLY_ONE_OF = 4;     // exactly one must be set
+  }
+  Kind kind = 1;
+  // At least two attribute names of the block. They must be configurable
+  // (required or optional).
+  repeated string attributes = 2;
 }
 
 message Attribute {
@@ -97,6 +127,52 @@ message Attribute {
   bool sensitive = 6;
   string deprecation_message = 7;
   PlanHints plan = 8;
+  // Checks on the configured value, enforced by the shim at validate/plan
+  // time. Null and unknown values are not checked. Only for configurable
+  // (required or optional) attributes.
+  repeated Validator validators = 10;
+}
+
+// A declarative check on one attribute's configured value. Each kind applies
+// to certain types; the shim rejects the schema otherwise.
+message Validator {
+  // Strings: length in characters (Unicode code points). Bounds are inclusive.
+  message Length {
+    optional int64 min = 1;
+    optional int64 max = 2;
+  }
+  // Strings: must match the regular expression (RE2 syntax, unanchored: use
+  // ^ and $ to match the whole value).
+  message Pattern {
+    string regex = 1;
+    // Shown instead of the default "must match ..." text, e.g. "must be a
+    // lowercase name".
+    string message = 2;
+  }
+  // Strings: must be one of these values.
+  message OneOf {
+    repeated string values = 1;
+  }
+  // Numbers: inclusive bounds as decimal strings; empty means unbounded.
+  message Range {
+    string min = 1;
+    string max = 2;
+  }
+  // Numbers: must be a whole number.
+  message Integer {}
+  // Lists, sets and maps (also nested): number of elements. Bounds are inclusive.
+  message Size {
+    optional int64 min = 1;
+    optional int64 max = 2;
+  }
+  oneof kind {
+    Length length = 1;
+    Pattern pattern = 2;
+    OneOf one_of = 3;
+    Range range = 4;
+    Integer integer = 5;
+    Size size = 6;
+  }
 }
 
 // Nested attributes, e.g. `rules = [{ port = 80, protocol = "tcp" }]`.
@@ -251,4 +327,35 @@ message ReadDataSourceRequest {
 message ReadDataSourceResponse {
   bytes state = 1;
   repeated Diagnostic diagnostics = 2;
+}
+
+// ---------------------------------------------------------------- validation
+
+message ValidateProviderConfigRequest {
+  bytes config = 1;
+  repeated Path unknown = 2;
+}
+
+message ValidateProviderConfigResponse {
+  repeated Diagnostic diagnostics = 1;
+}
+
+message ValidateResourceConfigRequest {
+  string type = 1;
+  bytes config = 2;
+  repeated Path unknown = 3;
+}
+
+message ValidateResourceConfigResponse {
+  repeated Diagnostic diagnostics = 1;
+}
+
+message ValidateDataSourceConfigRequest {
+  string type = 1;
+  bytes config = 2;
+  repeated Path unknown = 3;
+}
+
+message ValidateDataSourceConfigResponse {
+  repeated Diagnostic diagnostics = 1;
 }

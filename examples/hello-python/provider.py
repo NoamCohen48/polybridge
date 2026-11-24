@@ -33,13 +33,26 @@ N = pb.NestedAttributes
 
 
 def _flags(required=False, optional=False, computed=False, sensitive=False,
-           description="", requires_replace=False, use_state_for_unknown=False):
+           description="", requires_replace=False, use_state_for_unknown=False, validators=()):
     return dict(
         required=required, optional=optional, computed=computed,
-        sensitive=sensitive, description=description,
+        sensitive=sensitive, description=description, validators=validators,
         plan=pb.PlanHints(requires_replace=requires_replace,
                           use_state_for_unknown=use_state_for_unknown),
     )
+
+
+# Declarative validators: the shim checks these at plan time, no RPC needed.
+def matches(regex, message=""):
+    return pb.Validator(pattern=pb.Validator.Pattern(regex=regex, message=message))
+
+
+def one_of(*values):
+    return pb.Validator(one_of=pb.Validator.OneOf(values=values))
+
+
+def at_most(n):
+    return pb.Validator(size=pb.Validator.Size(max=n))
 
 
 def attr(t, **flags):
@@ -73,7 +86,8 @@ SCHEMA = pb.Schema(
                              description="Size in bytes."),
                 # Single nested object with a computed field inside.
                 "metadata": nested(N.NESTING_SINGLE, {
-                    "owner": attr(STRING, optional=True),
+                    "owner": attr(STRING, optional=True,
+                                  validators=[matches(r"^[a-z][a-z0-9-]*$", "must be a lowercase team name")]),
                     "labels": attr(T(map=STRING), optional=True),
                     "written_at": attr(STRING, computed=True,
                                        description="When the provider last wrote the file (UTC)."),
@@ -85,13 +99,20 @@ SCHEMA = pb.Schema(
                     "content": attr(STRING, required=True),
                     "id": attr(STRING, computed=True, use_state_for_unknown=True),
                     "sha256": attr(STRING, computed=True),
-                }, optional=True, description="Companion files written next to the main file."),
+                }, optional=True, validators=[at_most(5)],
+                   description="Companion files written next to the main file."),
                 # Set of nested objects (no plan hints allowed inside sets).
                 "acl": nested(N.NESTING_SET, {
                     "user": attr(STRING, required=True),
-                    "access": attr(STRING, required=True),
+                    "access": attr(STRING, required=True, validators=[one_of("r", "rw")]),
                 }, optional=True, description="Who may use the file, kept in state only."),
-            }),
+                "mode": attr(STRING, optional=True, description="File permissions, e.g. 0644.",
+                             validators=[matches(r"^0?[0-7]{3}$", 'must be an octal file mode such as "0644"')]),
+                "executable": attr(T(primitive=T.PRIMITIVE_BOOL), optional=True,
+                                   description="Shortcut for mode 0755."),
+            }, rules=[
+                pb.ConfigRule(kind=pb.ConfigRule.KIND_CONFLICTING, attributes=["mode", "executable"]),
+            ]),
         ),
     },
     data_sources={
@@ -111,11 +132,23 @@ def sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def error(summary: str, detail: str = "", attribute: str | None = None) -> pb.Diagnostic:
+def error(summary: str, detail: str = "", attribute: str | tuple | None = None) -> pb.Diagnostic:
     d = pb.Diagnostic(severity=pb.Diagnostic.SEVERITY_ERROR, summary=summary, detail=detail)
-    if attribute:
-        d.attribute.steps.add(attribute=attribute)
+    for step in (attribute,) if isinstance(attribute, str) else attribute or ():
+        if isinstance(step, int):
+            d.attribute.steps.add(index=step)
+        else:
+            d.attribute.steps.add(attribute=step)
     return d
+
+
+def is_unknown(unknown, *steps) -> bool:
+    """Whether the value at `steps` (or a parent of it) is unknown."""
+    for p in unknown:
+        got = [getattr(s, s.WhichOneof("step")) for s in p.steps]
+        if list(steps[:len(got)]) == got:
+            return True
+    return False
 
 
 class HelloProvider(rpc.ProviderServiceServicer):
@@ -132,7 +165,7 @@ class HelloProvider(rpc.ProviderServiceServicer):
         return pb.GetSchemaResponse(
             protocol_version="1.0",
             schema=SCHEMA,
-            capabilities=pb.Capabilities(import_resource=True),
+            capabilities=pb.Capabilities(import_resource=True, validate_config=True),
         )
 
     def ConfigureProvider(self, request, context):
@@ -141,12 +174,37 @@ class HelloProvider(rpc.ProviderServiceServicer):
             self.root = Path(cfg["root"]).expanduser().resolve()
         return pb.ConfigureProviderResponse()
 
+    # ---------------------------------------------------------------- validation
+
+    # Custom checks the declarative validators can't express. Runs at plan time,
+    # before ConfigureProvider; values may be unknown. ValidateProviderConfig and
+    # ValidateDataSourceConfig are left unimplemented, which the shim accepts.
+    def ValidateResourceConfig(self, request, context):
+        cfg = json.loads(request.config)
+        unknown = list(request.unknown)
+        if is_unknown(unknown, "path") or is_unknown(unknown, "extra_files"):
+            return pb.ValidateResourceConfigResponse()
+        seen = {Path(cfg["path"]).name}
+        problems = []
+        for i, e in enumerate(cfg.get("extra_files") or []):
+            if is_unknown(unknown, "extra_files", i, "name"):
+                continue
+            if e["name"] in seen:
+                problems.append(error(
+                    "Duplicate file name",
+                    f"{e['name']!r} is already used by this resource; each file needs its own name.",
+                    attribute=("extra_files", i, "name")))
+            seen.add(e["name"])
+        return pb.ValidateResourceConfigResponse(diagnostics=problems)
+
     # ---------------------------------------------------------------- resource
 
     def _write(self, planned: dict, prior: dict | None = None) -> dict:
         path = self.resolve(planned["path"])
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(planned["content"])
+        if planned.get("mode") or planned.get("executable"):
+            path.chmod(int(planned["mode"], 8) if planned.get("mode") else 0o755)
         state = {**planned, "id": str(path), "sha256": sha256(planned["content"]),
                  "size": path.stat().st_size}
 

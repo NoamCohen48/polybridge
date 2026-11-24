@@ -40,14 +40,17 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ProviderService_GetSchema_FullMethodName         = "/polybridge.v1.ProviderService/GetSchema"
-	ProviderService_ConfigureProvider_FullMethodName = "/polybridge.v1.ProviderService/ConfigureProvider"
-	ProviderService_CreateResource_FullMethodName    = "/polybridge.v1.ProviderService/CreateResource"
-	ProviderService_ReadResource_FullMethodName      = "/polybridge.v1.ProviderService/ReadResource"
-	ProviderService_UpdateResource_FullMethodName    = "/polybridge.v1.ProviderService/UpdateResource"
-	ProviderService_DeleteResource_FullMethodName    = "/polybridge.v1.ProviderService/DeleteResource"
-	ProviderService_ImportResource_FullMethodName    = "/polybridge.v1.ProviderService/ImportResource"
-	ProviderService_ReadDataSource_FullMethodName    = "/polybridge.v1.ProviderService/ReadDataSource"
+	ProviderService_GetSchema_FullMethodName                = "/polybridge.v1.ProviderService/GetSchema"
+	ProviderService_ConfigureProvider_FullMethodName        = "/polybridge.v1.ProviderService/ConfigureProvider"
+	ProviderService_CreateResource_FullMethodName           = "/polybridge.v1.ProviderService/CreateResource"
+	ProviderService_ReadResource_FullMethodName             = "/polybridge.v1.ProviderService/ReadResource"
+	ProviderService_UpdateResource_FullMethodName           = "/polybridge.v1.ProviderService/UpdateResource"
+	ProviderService_DeleteResource_FullMethodName           = "/polybridge.v1.ProviderService/DeleteResource"
+	ProviderService_ImportResource_FullMethodName           = "/polybridge.v1.ProviderService/ImportResource"
+	ProviderService_ReadDataSource_FullMethodName           = "/polybridge.v1.ProviderService/ReadDataSource"
+	ProviderService_ValidateProviderConfig_FullMethodName   = "/polybridge.v1.ProviderService/ValidateProviderConfig"
+	ProviderService_ValidateResourceConfig_FullMethodName   = "/polybridge.v1.ProviderService/ValidateResourceConfig"
+	ProviderService_ValidateDataSourceConfig_FullMethodName = "/polybridge.v1.ProviderService/ValidateDataSourceConfig"
 )
 
 // ProviderServiceClient is the client API for ProviderService service.
@@ -68,6 +71,15 @@ type ProviderServiceClient interface {
 	ImportResource(ctx context.Context, in *ImportResourceRequest, opts ...grpc.CallOption) (*ImportResourceResponse, error)
 	// Data sources.
 	ReadDataSource(ctx context.Context, in *ReadDataSourceRequest, opts ...grpc.CallOption) (*ReadDataSourceResponse, error)
+	// Optional custom validation, only called when capabilities.validate_config
+	// is true. Declarative validators and config rules in the schema are checked
+	// by the shim without calling the provider; use these for anything else.
+	// They run during `validate` and `plan`, BEFORE ConfigureProvider, and the
+	// config may contain unknown values (listed in `unknown`): skip checks
+	// that depend on them.
+	ValidateProviderConfig(ctx context.Context, in *ValidateProviderConfigRequest, opts ...grpc.CallOption) (*ValidateProviderConfigResponse, error)
+	ValidateResourceConfig(ctx context.Context, in *ValidateResourceConfigRequest, opts ...grpc.CallOption) (*ValidateResourceConfigResponse, error)
+	ValidateDataSourceConfig(ctx context.Context, in *ValidateDataSourceConfigRequest, opts ...grpc.CallOption) (*ValidateDataSourceConfigResponse, error)
 }
 
 type providerServiceClient struct {
@@ -158,6 +170,36 @@ func (c *providerServiceClient) ReadDataSource(ctx context.Context, in *ReadData
 	return out, nil
 }
 
+func (c *providerServiceClient) ValidateProviderConfig(ctx context.Context, in *ValidateProviderConfigRequest, opts ...grpc.CallOption) (*ValidateProviderConfigResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ValidateProviderConfigResponse)
+	err := c.cc.Invoke(ctx, ProviderService_ValidateProviderConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *providerServiceClient) ValidateResourceConfig(ctx context.Context, in *ValidateResourceConfigRequest, opts ...grpc.CallOption) (*ValidateResourceConfigResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ValidateResourceConfigResponse)
+	err := c.cc.Invoke(ctx, ProviderService_ValidateResourceConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *providerServiceClient) ValidateDataSourceConfig(ctx context.Context, in *ValidateDataSourceConfigRequest, opts ...grpc.CallOption) (*ValidateDataSourceConfigResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ValidateDataSourceConfigResponse)
+	err := c.cc.Invoke(ctx, ProviderService_ValidateDataSourceConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ProviderServiceServer is the server API for ProviderService service.
 // All implementations must embed UnimplementedProviderServiceServer
 // for forward compatibility.
@@ -176,6 +218,15 @@ type ProviderServiceServer interface {
 	ImportResource(context.Context, *ImportResourceRequest) (*ImportResourceResponse, error)
 	// Data sources.
 	ReadDataSource(context.Context, *ReadDataSourceRequest) (*ReadDataSourceResponse, error)
+	// Optional custom validation, only called when capabilities.validate_config
+	// is true. Declarative validators and config rules in the schema are checked
+	// by the shim without calling the provider; use these for anything else.
+	// They run during `validate` and `plan`, BEFORE ConfigureProvider, and the
+	// config may contain unknown values (listed in `unknown`): skip checks
+	// that depend on them.
+	ValidateProviderConfig(context.Context, *ValidateProviderConfigRequest) (*ValidateProviderConfigResponse, error)
+	ValidateResourceConfig(context.Context, *ValidateResourceConfigRequest) (*ValidateResourceConfigResponse, error)
+	ValidateDataSourceConfig(context.Context, *ValidateDataSourceConfigRequest) (*ValidateDataSourceConfigResponse, error)
 	mustEmbedUnimplementedProviderServiceServer()
 }
 
@@ -209,6 +260,15 @@ func (UnimplementedProviderServiceServer) ImportResource(context.Context, *Impor
 }
 func (UnimplementedProviderServiceServer) ReadDataSource(context.Context, *ReadDataSourceRequest) (*ReadDataSourceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReadDataSource not implemented")
+}
+func (UnimplementedProviderServiceServer) ValidateProviderConfig(context.Context, *ValidateProviderConfigRequest) (*ValidateProviderConfigResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ValidateProviderConfig not implemented")
+}
+func (UnimplementedProviderServiceServer) ValidateResourceConfig(context.Context, *ValidateResourceConfigRequest) (*ValidateResourceConfigResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ValidateResourceConfig not implemented")
+}
+func (UnimplementedProviderServiceServer) ValidateDataSourceConfig(context.Context, *ValidateDataSourceConfigRequest) (*ValidateDataSourceConfigResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ValidateDataSourceConfig not implemented")
 }
 func (UnimplementedProviderServiceServer) mustEmbedUnimplementedProviderServiceServer() {}
 func (UnimplementedProviderServiceServer) testEmbeddedByValue()                         {}
@@ -375,6 +435,60 @@ func _ProviderService_ReadDataSource_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProviderService_ValidateProviderConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ValidateProviderConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).ValidateProviderConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_ValidateProviderConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).ValidateProviderConfig(ctx, req.(*ValidateProviderConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProviderService_ValidateResourceConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ValidateResourceConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).ValidateResourceConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_ValidateResourceConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).ValidateResourceConfig(ctx, req.(*ValidateResourceConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProviderService_ValidateDataSourceConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ValidateDataSourceConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).ValidateDataSourceConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_ValidateDataSourceConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).ValidateDataSourceConfig(ctx, req.(*ValidateDataSourceConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ProviderService_ServiceDesc is the grpc.ServiceDesc for ProviderService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -413,6 +527,18 @@ var ProviderService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReadDataSource",
 			Handler:    _ProviderService_ReadDataSource_Handler,
+		},
+		{
+			MethodName: "ValidateProviderConfig",
+			Handler:    _ProviderService_ValidateProviderConfig_Handler,
+		},
+		{
+			MethodName: "ValidateResourceConfig",
+			Handler:    _ProviderService_ValidateResourceConfig_Handler,
+		},
+		{
+			MethodName: "ValidateDataSourceConfig",
+			Handler:    _ProviderService_ValidateDataSourceConfig_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

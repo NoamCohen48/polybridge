@@ -36,6 +36,16 @@ variable "acl" {
   ]
 }
 
+variable "mode" {
+  type    = string
+  default = null
+}
+
+variable "executable" {
+  type    = bool
+  default = null
+}
+
 provider "hello" {
   root = var.root
 }
@@ -54,6 +64,8 @@ resource "hello_file" "greeting" {
   }
   extra_files = var.extras
   acl         = var.acl
+  mode        = var.mode
+  executable  = var.executable
 }
 
 data "hello_file" "read_back" {

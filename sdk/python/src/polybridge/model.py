@@ -53,6 +53,7 @@ class FieldInfo:
     requires_replace: bool = False
     use_state_for_unknown: bool = False
     default: Any = None
+    validators: tuple[pb.Validator, ...] = ()
 
 
 def attr(
@@ -66,6 +67,7 @@ def attr(
     requires_replace: bool = False,
     use_state_for_unknown: bool = False,
     default: Any = None,
+    validate: pb.Validator | list[pb.Validator] | tuple[pb.Validator, ...] = (),
 ) -> Any:
     """Declare Terraform flags for a field.
 
@@ -78,7 +80,14 @@ def attr(
       creation (ids) keep their prior value in plans instead of becoming unknown.
     - ``default``: the Python value used when constructing the model without
       this field (not a Terraform default).
+    - ``validate``: one or more checks from ``polybridge.validators``
+      (``length``, ``matches``, ``one_of``, ``between``, ``size``), enforced by
+      the shim at plan time. ``int`` fields also get a whole-number check.
     """
+    validators = (validate,) if isinstance(validate, pb.Validator) else tuple(validate)
+    for v in validators:
+        if not isinstance(v, pb.Validator):
+            raise TypeError(f"attr(validate=...) takes polybridge.validators checks, got {v!r}")
     return FieldInfo(
         required,
         optional,
@@ -89,6 +98,7 @@ def attr(
         requires_replace,
         use_state_for_unknown,
         default,
+        validators,
     )
 
 
@@ -268,7 +278,58 @@ def nested_of(tp: Any) -> tuple[int, type[Model]] | None:
 
 
 def block(model: type[Model]) -> pb.Block:
-    return pb.Block(attributes={f.name: attribute(f) for f in model._fields().values()})
+    """The root block of a resource, data source or provider config, with its rules."""
+    fields = model._fields()
+    rules = list(model.__dict__.get("__rules__", ()))
+    for r in rules:
+        if not isinstance(r, pb.ConfigRule):
+            raise SchemaError(
+                f"{model.__name__}.__rules__ takes rules from polybridge.validators "
+                f"(conflicting, exactly_one_of, ...), got {r!r}"
+            )
+        for n in r.attributes:
+            if n not in fields:
+                raise SchemaError(f"{model.__name__}.__rules__: no field {n!r}")
+            req, opt, _ = fields[n].flags
+            if not (req or opt):
+                raise SchemaError(
+                    f"{model.__name__}.__rules__: {n} is computed-only, so it is never configured"
+                )
+    return pb.Block(attributes=_attributes(model), rules=rules)
+
+
+def _attributes(model: type[Model]) -> dict[str, pb.Attribute]:
+    return {f.name: attribute(f) for f in model._fields().values()}
+
+
+def _validators(f: Field, nested: bool) -> list[pb.Validator]:
+    where = f"{f.owner}.{f.name}"
+    req, opt, _ = f.flags
+    vs = list(f.info.validators)
+    if vs and not (req or opt):
+        raise SchemaError(f"{where}: validators only apply to fields users can set, not computed-only ones")
+    is_number = f.tp in (int, float, Decimal)
+    is_collection = (nested and not is_model(f.tp)) or (not nested and _collection(f.tp) is not None)
+    for v in vs:
+        kind = v.WhichOneof("kind")
+        ok = {
+            "length": f.tp is str,
+            "pattern": f.tp is str,
+            "one_of": f.tp is str,
+            "range": is_number,
+            "integer": is_number,
+            "size": is_collection,
+        }.get(kind, False)
+        if not ok:
+            name = "matches" if kind == "pattern" else "between" if kind == "range" else kind
+            raise SchemaError(f"{where}: {name}() does not apply to {_type_name(f.tp)}")
+    if f.tp is int and (req or opt) and not any(v.WhichOneof("kind") == "integer" for v in vs):
+        vs.insert(0, pb.Validator(integer=pb.Validator.Integer()))
+    return vs
+
+
+def _type_name(tp: Any) -> str:
+    return getattr(tp, "__name__", None) or str(tp)
 
 
 def attribute(f: Field) -> pb.Attribute:
@@ -285,9 +346,15 @@ def attribute(f: Field) -> pb.Attribute:
     )
     where = f"{f.owner}.{f.name}"
     n = nested_of(f.tp)
+    common["validators"] = _validators(f, nested=n is not None)
     if n:
         nesting, model = n
+        if model.__dict__.get("__rules__"):
+            raise SchemaError(
+                f"{model.__name__}.__rules__: rules only apply to resource, data source "
+                "and provider config classes, not nested models"
+            )
         return pb.Attribute(
-            nested=pb.NestedAttributes(nesting=nesting, attributes=block(model).attributes), **common
+            nested=pb.NestedAttributes(nesting=nesting, attributes=_attributes(model)), **common
         )
     return pb.Attribute(type=wire_type(f.tp, where), **common)

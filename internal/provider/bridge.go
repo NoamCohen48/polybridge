@@ -33,6 +33,7 @@ type builtSchema struct {
 	caps        *pbv1.Capabilities
 	provider    pschema.Schema
 	providerTyp tftypes.Type
+	providerRul []schema.Rule
 	resources   map[string]*resourceDef
 	dataSources map[string]*dataSourceDef
 }
@@ -42,6 +43,7 @@ type resourceDef struct {
 	wire   *pbv1.ResourceSchema
 	schema rschema.Schema
 	typ    tftypes.Object
+	rules  []schema.Rule
 }
 
 type dataSourceDef struct {
@@ -49,6 +51,7 @@ type dataSourceDef struct {
 	wire   *pbv1.ResourceSchema
 	schema dschema.Schema
 	typ    tftypes.Object
+	rules  []schema.Rule
 }
 
 func NewBridge(m *manifest.Manifest) *Bridge { return &Bridge{m: m} }
@@ -115,20 +118,31 @@ func build(ctx context.Context, resp *pbv1.GetSchemaResponse) (*builtSchema, err
 	}
 	out.provider = ps
 	out.providerTyp = ps.Type().TerraformType(ctx)
+	if out.providerRul, err = schema.Rules(s.GetProvider()); err != nil {
+		return nil, fmt.Errorf("provider configuration: %w", err)
+	}
 
 	for name, rs := range s.GetResources() {
 		fs, err := schema.Resource(rs)
 		if err != nil {
 			return nil, fmt.Errorf("resource %q: %w", name, err)
 		}
-		out.resources[name] = &resourceDef{name: name, wire: rs, schema: fs, typ: fs.Type().TerraformType(ctx).(tftypes.Object)}
+		rules, err := schema.Rules(rs.GetBlock())
+		if err != nil {
+			return nil, fmt.Errorf("resource %q: %w", name, err)
+		}
+		out.resources[name] = &resourceDef{name: name, wire: rs, schema: fs, typ: fs.Type().TerraformType(ctx).(tftypes.Object), rules: rules}
 	}
 	for name, rs := range s.GetDataSources() {
 		fs, err := schema.DataSource(rs)
 		if err != nil {
 			return nil, fmt.Errorf("data source %q: %w", name, err)
 		}
-		out.dataSources[name] = &dataSourceDef{name: name, wire: rs, schema: fs, typ: fs.Type().TerraformType(ctx).(tftypes.Object)}
+		rules, err := schema.Rules(rs.GetBlock())
+		if err != nil {
+			return nil, fmt.Errorf("data source %q: %w", name, err)
+		}
+		out.dataSources[name] = &dataSourceDef{name: name, wire: rs, schema: fs, typ: fs.Type().TerraformType(ctx).(tftypes.Object), rules: rules}
 	}
 	return out, nil
 }

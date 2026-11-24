@@ -56,6 +56,7 @@ already work.
 | 11-21 | Compatibility | **None needed.** Not in production; break any API when it improves things (recorded in `CLAUDE.md`) |
 | 11-21 | Python tooling | **uv + ruff** only, `uv_build` backend |
 | 11-21 | Python SDK shape | Resources are `Model` subclasses whose **annotated fields are the schema**. Lifecycle methods run on the data itself: `self` is the plan in `create`, the state in `read`/`delete`. `T \| None` means optional, plain `T` required, `attr()` overrides. `read` signals gone with `raise NotFound()` (not `return None`, which is too easy to do by accident) |
+| 11-24 | Validators: where do they run? | **Two layers.** Common checks (length, pattern, one_of, range, integer, size) and cross-attribute rules (conflicting, required_together, at_least_one_of, exactly_one_of) are **declared in the schema and enforced by the shim** at plan time, so every language gets them with no code and no RPC. Anything else goes to optional `Validate*Config` RPCs (capability `validate_config`) |
 | 11-20 | Typed access without SDKs | The SDKs derive schema and types from one declaration. The shim validates every child response against the schema at runtime. A schema→proto export for raw-stub languages is a possible later helper, not core |
 
 ---
@@ -114,6 +115,7 @@ transport          gRPC on the unix socket the shim gives you
 | `CreateResource` / `ReadResource` / `UpdateResource` / `DeleteResource` | Lifecycle. `ReadResource` can return `not_found` | ✅ (Update only if something can change in place) |
 | `ReadDataSource` | Data sources | If any are declared |
 | `ImportResource` | Import by ID | Optional (capability) |
+| `ValidateProviderConfig` / `ValidateResourceConfig` / `ValidateDataSourceConfig` | Custom config checks at validate/plan time, before configure; values may be unknown | Optional (capability `validate_config`; an unimplemented one is skipped) |
 | `PlanResource` | Custom plan hook | Optional (capability, M1+) |
 
 - **Value encoding (D8):**
@@ -132,6 +134,11 @@ transport          gRPC on the unix socket the shim gives you
     element is an in-place update.
   - Hints inside set-nested attributes are rejected with a clear error, because set elements have no identity.
     Put the hint on the set itself.
+- **Validators (declarative):** `Attribute.validators` (length, pattern in RE2 syntax, one_of, range as decimal
+  strings, integer, size) and `Block.rules` (conflicting, required_together, at_least_one_of, exactly_one_of on
+  top-level attributes). The shim compiles them into framework validators and rejects a kind that doesn't fit the
+  type, bad bounds or a bad regex at start-up. Null and unknown values are skipped, and sensitive values are never
+  echoed in messages. Only for configurable attributes.
 - **Errors:** domain problems come back as `diagnostics` (severity, summary, detail, attribute path). A gRPC error
   status means the child crashed or broke the protocol, and is shown as an error diagnostic.
 
@@ -190,7 +197,7 @@ the process group). `Pdeathsig` covers SIGKILL of the shim on Linux.
 | Milestone | Scope | Exit criteria |
 |---|---|---|
 | **M0: spike** (now) | `provider.proto`; shim with runtime-built schema, value codec and default planner; child supervisor; raw-stub Python example (`hello_file`); end-to-end with OpenTofu | `tofu apply` creates, updates, replaces, detects drift on and destroys a typed `hello_file` written in Python. D1 confirmed or rejected |
-| **M1: MVP** | Python SDK (decorators, type-hint schema, unknown handling, diagnostics); import; nested attributes; validators; `polybridge` CLI (`init`, `dev`, `schema`); acceptance tests on Terraform + OpenTofu; Pulumi "Any Terraform Provider" check | All P0 requirements met; quickstart under 10 minutes |
+| **M1: MVP** | Python SDK (decorators, type-hint schema, unknown handling, diagnostics); import; nested attributes; validators ✅; `polybridge` CLI (`init`, `dev`, `schema`); acceptance tests on Terraform + OpenTofu; Pulumi "Any Terraform Provider" check | All P0 requirements met; quickstart under 10 minutes |
 | **M2** | TS SDK; plan hook; schema cache + lazy start; `release` (zips, SHA256SUMS, registry manifest, embedded manifest); docs generation; Docker preset | First external provider published to the OpenTofu registry |
 | **M3: v1.0** | Ephemeral resources, functions, state upgrades, write-only attributes, timeouts, Windows, protocol frozen at v1 | All P1 requirements met |
 | **M4** | Actions, list resources, identity import, more SDKs, optional Pulumi-provider adapter, optional schema→proto export | — |
@@ -385,5 +392,49 @@ class File(Resource):
   test.
 - A no-change plan takes ~0.45 s against ~0.41 s for raw stubs; the SDK import costs ~40 ms over 3 provider starts.
 
-**Not done yet:** validators, Terraform-side defaults, a `plan` hook, private state, timeouts, ephemeral resources
+**Not done yet:** validators (done 11-24, below), Terraform-side defaults, a `plan` hook, private state, timeouts, ephemeral resources
 and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't published.
+
+### 2026-11-24: validators
+
+**Protocol:**
+- `Attribute.validators`: length, pattern, one_of, range, integer and size.
+- `Block.rules`: conflicting, required_together, at_least_one_of and exactly_one_of.
+- Capability `validate_config`, with `ValidateProviderConfig`, `ValidateResourceConfig` and
+  `ValidateDataSourceConfig`.
+
+**Shim** (`internal/schema/validators.go`, `rules.go`, `internal/provider/validate.go`):
+- Declarative checks become framework attribute and config validators, so Terraform reports them at plan time
+  without calling the child.
+- The schema is checked at start-up: kind against type, bounds, the regex, configurable attributes only, and rule
+  names.
+- Rules only fail on the known values: an unknown attribute could still turn out either way.
+- Messages follow the framework's style (`Attribute mode must be an octal file mode such as "0644", got: "999"`).
+  Paths are printed readably, and set elements are left out (`acl.access`) because the framework identifies them by
+  their whole value. Sensitive values are never shown.
+- An unimplemented `Validate*Config` RPC is skipped, so raw implementations can implement only the ones they need.
+
+**Python SDK:**
+- `attr(validate=v.between(1, 65535))`, using `from polybridge import validators as v`. Use the module alias:
+  a field named `size` shadows a bare `size()` inside the class body (we hit this in the example).
+- `int` fields get an `integer` check automatically, so `port = 1.5` fails at plan time, not in `create`.
+- `__rules__ = (v.conflicting("mode", "executable"),)` on resource, data source and config classes.
+- An optional `validate(self, ctx)` method, which may be async. `self` is the config, with `Unknown` where values
+  aren't known yet.
+- New `ctx.error(...)` reports several problems at once. A config the SDK can't decode (e.g. `1.5` for an `int`)
+  skips `validate()`, because the shim's own checks already report it.
+- Validator kinds that don't fit the field's type fail at definition time with the field name.
+
+**Verification:**
+- Go table tests for every validator and rule kind, covering unknown/null/sensitive handling and schema errors.
+- 25 new pytest tests (61 in total).
+- Both examples gained the same validators (`acl.access`, `metadata.owner`, `extra_files` size, `mode` pattern),
+  the rule `conflicting(mode, executable)`, and a custom check for duplicate file names. The e2e scenario grew to
+  **35 checks**, passing for both examples on OpenTofu 1.13.9 and Terraform 1.17.2. The orphan test passes.
+- A no-change plan now takes ~0.47 s, up from ~0.45 s, because of the extra `ValidateResourceConfig` round trip.
+
+**Limits:**
+- No per-element validators for primitive collections (`list[str]` items), and rules only cover top-level
+  attributes. Use `validate()` for both.
+- Python `re` and Go RE2 differ; patterns are compiled by the shim, so RE2 rules.
+- Terraform doesn't print the attribute path of a diagnostic as text; it uses it to highlight the source line.

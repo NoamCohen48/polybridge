@@ -13,7 +13,8 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from polybridge import DataSource, Model, NotFound, Provider, ProviderError, Resource, attr
+from polybridge import DataSource, Model, NotFound, Provider, ProviderError, Resource, Unknown, attr
+from polybridge import validators as v
 
 
 def sha256(text: str) -> str:
@@ -40,7 +41,7 @@ def resolve(ctx, p: str) -> Path:
 
 
 class Metadata(Model):
-    owner: str | None = None
+    owner: str | None = attr(validate=v.matches(r"^[a-z][a-z0-9-]*$", "must be a lowercase team name"))
     labels: dict[str, str] | None = None
     written_at: str = attr(computed=True, description="When the provider last wrote the file (UTC).")
 
@@ -57,12 +58,14 @@ class ExtraFile(Model):
 
 class Grant(Model):
     user: str
-    access: str
+    access: str = attr(validate=v.one_of("r", "rw"))
 
 
 @app.resource("file")
 class File(Resource):
     """A local text file."""
+
+    __rules__ = (v.conflicting("mode", "executable"),)
 
     path: str = attr(requires_replace=True, description="File path. Changing it replaces the file.")
     content: str = attr(description="File contents.")
@@ -71,13 +74,37 @@ class File(Resource):
     sha256: str = attr(computed=True, description="SHA-256 of the contents.")
     size: int = attr(computed=True, description="Size in bytes.")
     metadata: Metadata | None = attr(description="Bookkeeping kept in state.")
-    extra_files: list[ExtraFile] | None = attr(description="Companion files written next to the main file.")
+    extra_files: list[ExtraFile] | None = attr(
+        validate=v.size(max=5), description="Companion files written next to the main file."
+    )
     acl: set[Grant] | None = attr(description="Who may use the file, kept in state only.")
+    mode: str | None = attr(
+        validate=v.matches(r"^0?[0-7]{3}$", 'must be an octal file mode such as "0644"'),
+        description="File permissions, e.g. 0644.",
+    )
+    executable: bool | None = attr(description="Shortcut for mode 0755.")
+
+    def validate(self, ctx) -> None:
+        if self.extra_files is Unknown or self.path is Unknown:
+            return
+        seen = {Path(self.path).name}
+        for i, e in enumerate(self.extra_files or []):
+            if e.name is Unknown:
+                continue
+            if e.name in seen:
+                ctx.error(
+                    "Duplicate file name",
+                    f"{e.name!r} is already used by this resource; each file needs its own name.",
+                    attribute=("extra_files", i, "name"),
+                )
+            seen.add(e.name)
 
     def _write(self, ctx, prior: File | None = None) -> File:
         path = resolve(ctx, self.path)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(self.content)
+        if self.mode or self.executable:
+            path.chmod(int(self.mode, 8) if self.mode else 0o755)
         self.id, self.sha256, self.size = str(path), sha256(self.content), path.stat().st_size
 
         for e in self.extra_files or []:
