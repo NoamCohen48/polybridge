@@ -53,6 +53,14 @@ service ProviderService {
   rpc ValidateProviderConfig(ValidateProviderConfigRequest) returns (ValidateProviderConfigResponse);
   rpc ValidateResourceConfig(ValidateResourceConfigRequest) returns (ValidateResourceConfigResponse);
   rpc ValidateDataSourceConfig(ValidateDataSourceConfigRequest) returns (ValidateDataSourceConfigResponse);
+
+  // Optional custom planning, only called for resource types whose schema sets
+  // custom_plan. Runs during `plan` (and again during `apply`, with more values
+  // known) after the shim has applied defaults and plan hints, whenever the
+  // resource is created or updated (not destroyed). Use it to fill in computed
+  // values that can be known before apply, to mark values that will change as
+  // unknown, or to require replacement based on the values.
+  rpc PlanResource(PlanResourceRequest) returns (PlanResourceResponse);
 }
 
 // ---------------------------------------------------------------- schema
@@ -89,6 +97,8 @@ message ResourceSchema {
   int64 version = 1;
   string description = 2;
   Block block = 3;
+  // The provider implements PlanResource for this type.
+  bool custom_plan = 4;
 }
 
 message Block {
@@ -368,4 +378,34 @@ message ValidateDataSourceConfigRequest {
 
 message ValidateDataSourceConfigResponse {
   repeated Diagnostic diagnostics = 1;
+}
+
+// ---------------------------------------------------------------- planning
+
+message PlanResourceRequest {
+  string type = 1;
+  // Current state, or JSON null when the resource is being created.
+  bytes prior = 2;
+  // The plan so far: config, plus defaults, plus plan hints (computed values
+  // are unknown unless use_state_for_unknown kept them).
+  bytes proposed = 3;
+  repeated Path proposed_unknown = 4;
+  // The configuration as written. Tells "set by the user" from "defaulted".
+  bytes config = 5;
+  repeated Path config_unknown = 6;
+}
+
+message PlanResourceResponse {
+  // The full planned value. Empty keeps `proposed` unchanged (e.g. when only
+  // reporting diagnostics). Only computed attributes may differ from it, and
+  // values that are known at apply time must be returned unchanged by
+  // Create/UpdateResource.
+  bytes planned = 1;
+  // Paths in `planned` that are unknown ("known after apply"); send them as
+  // null. List and set elements are addressed by index in the JSON array.
+  repeated Path unknown = 2;
+  // Attributes whose change forces the resource to be destroyed and created
+  // again, in addition to the requires_replace plan hints.
+  repeated Path requires_replace = 3;
+  repeated Diagnostic diagnostics = 4;
 }

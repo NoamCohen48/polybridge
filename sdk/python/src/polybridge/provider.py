@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import os
 import signal
 import sys
@@ -17,7 +18,7 @@ from typing import Any, TypeVar
 import grpc
 from google.protobuf import json_format
 
-from .codec import PathT, ValueError_, decode, encode, to_pb_path
+from .codec import PathT, ValueError_, decode, encode, encode_plan, to_pb_path
 from .model import Model, block
 from .v1 import provider_pb2 as pb
 from .v1 import provider_pb2_grpc as rpc
@@ -49,13 +50,16 @@ class NotFound(Exception):
     Terraform removes it from state and plans to create it again."""
 
 
+def _path(attribute: str | PathT) -> pb.Path:
+    return to_pb_path((attribute,) if isinstance(attribute, str) else tuple(attribute))
+
+
 def _diag(
     severity: int, summary: str, detail: str = "", attribute: str | PathT | None = None
 ) -> pb.Diagnostic:
     d = pb.Diagnostic(severity=severity, summary=summary, detail=detail)
     if attribute is not None:
-        path = (attribute,) if isinstance(attribute, str) else tuple(attribute)
-        d.attribute.CopyFrom(to_pb_path(path))
+        d.attribute.CopyFrom(_path(attribute))
     return d
 
 
@@ -72,6 +76,7 @@ class Context:
     def __init__(self, shared: dict[str, Any] | None = None) -> None:
         object.__setattr__(self, "_shared", {} if shared is None else shared)
         object.__setattr__(self, "_diagnostics", [])
+        object.__setattr__(self, "_replace", [])
 
     def __getattr__(self, name: str) -> Any:
         try:
@@ -93,6 +98,11 @@ class Context:
         The operation fails once the handler returns. Raise ``ProviderError`` to stop at once."""
         self._diagnostics.append(_diag(pb.Diagnostic.SEVERITY_ERROR, summary, detail, attribute))
 
+    def requires_replace(self, *attributes: str | PathT) -> None:
+        """From ``plan()``: changing these attributes destroys and recreates the
+        resource, e.g. ``ctx.requires_replace(("metadata", "owner"))``."""
+        self._replace.extend(_path(a) for a in attributes)
+
     def _request(self) -> Context:
         """A per-request view: shared attributes, separate diagnostics."""
         return Context(self._shared)
@@ -113,6 +123,15 @@ class Resource(Model):
     - ``update(self, prior, ctx)``: ``self`` is the plan, ``prior`` the state.
     - ``delete(self, ctx)``: ``self`` is the state.
     - ``import_(cls, id, ctx)``: optional classmethod; return the object for ``id``.
+    - ``plan(self, prior, ctx)``: optional. ``self`` is the proposed plan
+      (config plus defaults; computed fields are ``Unknown`` unless
+      ``use_state_for_unknown`` kept them), ``prior`` the state or None on
+      create, ``ctx.resource_config`` the configuration as written. Set
+      computed fields that can be known before apply (the plan then shows
+      them, and create/update must produce the same values), set fields to
+      ``Unknown`` that will change, and call ``ctx.requires_replace(...)``.
+      Only computed fields may change. Return ``self`` (or nothing). It runs
+      during plan and apply, not on destroy.
     - ``validate(self, ctx)``: optional custom checks beyond ``attr(validate=...)``
       and ``__rules__``. ``self`` is the configuration as written: computed
       fields are None, and values that depend on other resources are
@@ -149,6 +168,11 @@ class DataSource(Model):
 
 def _supports_import(cls: type[Resource]) -> bool:
     return callable(getattr(cls, "import_", None))
+
+
+def _planner_of(cls: type[Resource]) -> Callable[..., Any] | None:
+    fn = getattr(cls, "plan", None)
+    return fn if callable(fn) else None
 
 
 def _validator_of(cls: type[Model] | None) -> Callable[..., Any] | None:
@@ -208,7 +232,13 @@ class Provider:
     def schema(self) -> pb.GetSchemaResponse:
         s = pb.Schema(provider=block(self.config_model, "provider") if self.config_model else pb.Block())
         for name, cls in self.resources.items():
-            s.resources[name].CopyFrom(pb.ResourceSchema(description=_doc(cls), block=block(cls, "resource")))
+            s.resources[name].CopyFrom(
+                pb.ResourceSchema(
+                    description=_doc(cls),
+                    block=block(cls, "resource"),
+                    custom_plan=_planner_of(cls) is not None,
+                )
+            )
         for name, cls in self.data_sources.items():
             s.data_sources[name].CopyFrom(
                 pb.ResourceSchema(description=_doc(cls), block=block(cls, "data_source"))
@@ -453,6 +483,29 @@ class Servicer(rpc.ProviderServiceServicer):
             return {"state": self._result(cls, out, out, what)}
 
         return self._handle(pb.ImportResourceResponse, "import", body)
+
+    def PlanResource(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            cls = self._resource(request.type)
+            if _planner_of(cls) is None:
+                raise ProviderError(f"{cls.__name__} has no plan() method")
+            plan = decode(cls, request.proposed, list(request.proposed_unknown))
+            prior = None if json.loads(request.prior or b"null") is None else decode(cls, request.prior)
+            config = decode(cls, request.config, list(request.config_unknown))
+            object.__setattr__(ctx, "resource_config", config)  # per request, not shared
+            what = f"{cls.__name__}.plan"
+            out = self._call(what, lambda: plan.plan(prior, ctx), ctx)  # type: ignore[attr-defined]
+            if out is None:
+                out = plan
+            if not isinstance(out, cls):
+                raise ProviderError(f"{what} returned {type(out).__name__}, expected {cls.__name__} or None")
+            try:
+                planned, unknown = encode_plan(out, cls)
+            except ValueError_ as e:
+                raise ProviderError(f"{what} returned an invalid value", e.message, e.path) from e
+            return {"planned": planned, "unknown": unknown, "requires_replace": ctx._replace}
+
+        return self._handle(pb.PlanResourceResponse, "plan", body)
 
     def _validate(self, cls: type[Model] | None, request: Any, ctx: Context) -> None:
         if _validator_of(cls) is None:

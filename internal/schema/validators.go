@@ -91,14 +91,14 @@ func (c check) run(p path.Path, v attr.Value, d *diag.Diagnostics) {
 		return
 	}
 	if msg := c.problem(v); msg != "" {
-		d.AddAttributeError(p, "Invalid Attribute Value", fmt.Sprintf("Attribute %s %s", readable(p), msg))
+		d.AddAttributeError(p, "Invalid Attribute Value", fmt.Sprintf("Attribute %s %s", Readable(p), msg))
 	}
 }
 
-// readable formats a path like rules[0].port or tags["env"]. Set elements are
+// Readable formats a path like rules[0].port or tags["env"]. Set elements are
 // identified by their whole value, which is noise in a message, so they are
 // left out: acl.access.
-func readable(p path.Path) string {
+func Readable(p path.Path) string {
 	var b strings.Builder
 	for _, s := range p.Steps() {
 		switch st := s.(type) {

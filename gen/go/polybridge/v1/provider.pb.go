@@ -484,10 +484,12 @@ func (x *Schema) GetDataSources() map[string]*ResourceSchema {
 }
 
 type ResourceSchema struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Version       int64                  `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
-	Description   string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
-	Block         *Block                 `protobuf:"bytes,3,opt,name=block,proto3" json:"block,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Version     int64                  `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Description string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	Block       *Block                 `protobuf:"bytes,3,opt,name=block,proto3" json:"block,omitempty"`
+	// The provider implements PlanResource for this type.
+	CustomPlan    bool `protobuf:"varint,4,opt,name=custom_plan,json=customPlan,proto3" json:"custom_plan,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -541,6 +543,13 @@ func (x *ResourceSchema) GetBlock() *Block {
 		return x.Block
 	}
 	return nil
+}
+
+func (x *ResourceSchema) GetCustomPlan() bool {
+	if x != nil {
+		return x.CustomPlan
+	}
+	return false
 }
 
 type Block struct {
@@ -2405,6 +2414,170 @@ func (x *ValidateDataSourceConfigResponse) GetDiagnostics() []*Diagnostic {
 	return nil
 }
 
+type PlanResourceRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Type  string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	// Current state, or JSON null when the resource is being created.
+	Prior []byte `protobuf:"bytes,2,opt,name=prior,proto3" json:"prior,omitempty"`
+	// The plan so far: config, plus defaults, plus plan hints (computed values
+	// are unknown unless use_state_for_unknown kept them).
+	Proposed        []byte  `protobuf:"bytes,3,opt,name=proposed,proto3" json:"proposed,omitempty"`
+	ProposedUnknown []*Path `protobuf:"bytes,4,rep,name=proposed_unknown,json=proposedUnknown,proto3" json:"proposed_unknown,omitempty"`
+	// The configuration as written. Tells "set by the user" from "defaulted".
+	Config        []byte  `protobuf:"bytes,5,opt,name=config,proto3" json:"config,omitempty"`
+	ConfigUnknown []*Path `protobuf:"bytes,6,rep,name=config_unknown,json=configUnknown,proto3" json:"config_unknown,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlanResourceRequest) Reset() {
+	*x = PlanResourceRequest{}
+	mi := &file_polybridge_v1_provider_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanResourceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanResourceRequest) ProtoMessage() {}
+
+func (x *PlanResourceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_polybridge_v1_provider_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanResourceRequest.ProtoReflect.Descriptor instead.
+func (*PlanResourceRequest) Descriptor() ([]byte, []int) {
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *PlanResourceRequest) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *PlanResourceRequest) GetPrior() []byte {
+	if x != nil {
+		return x.Prior
+	}
+	return nil
+}
+
+func (x *PlanResourceRequest) GetProposed() []byte {
+	if x != nil {
+		return x.Proposed
+	}
+	return nil
+}
+
+func (x *PlanResourceRequest) GetProposedUnknown() []*Path {
+	if x != nil {
+		return x.ProposedUnknown
+	}
+	return nil
+}
+
+func (x *PlanResourceRequest) GetConfig() []byte {
+	if x != nil {
+		return x.Config
+	}
+	return nil
+}
+
+func (x *PlanResourceRequest) GetConfigUnknown() []*Path {
+	if x != nil {
+		return x.ConfigUnknown
+	}
+	return nil
+}
+
+type PlanResourceResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The full planned value. Empty keeps `proposed` unchanged (e.g. when only
+	// reporting diagnostics). Only computed attributes may differ from it, and
+	// values that are known at apply time must be returned unchanged by
+	// Create/UpdateResource.
+	Planned []byte `protobuf:"bytes,1,opt,name=planned,proto3" json:"planned,omitempty"`
+	// Paths in `planned` that are unknown ("known after apply"); send them as
+	// null. List and set elements are addressed by index in the JSON array.
+	Unknown []*Path `protobuf:"bytes,2,rep,name=unknown,proto3" json:"unknown,omitempty"`
+	// Attributes whose change forces the resource to be destroyed and created
+	// again, in addition to the requires_replace plan hints.
+	RequiresReplace []*Path       `protobuf:"bytes,3,rep,name=requires_replace,json=requiresReplace,proto3" json:"requires_replace,omitempty"`
+	Diagnostics     []*Diagnostic `protobuf:"bytes,4,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PlanResourceResponse) Reset() {
+	*x = PlanResourceResponse{}
+	mi := &file_polybridge_v1_provider_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanResourceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanResourceResponse) ProtoMessage() {}
+
+func (x *PlanResourceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_polybridge_v1_provider_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanResourceResponse.ProtoReflect.Descriptor instead.
+func (*PlanResourceResponse) Descriptor() ([]byte, []int) {
+	return file_polybridge_v1_provider_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *PlanResourceResponse) GetPlanned() []byte {
+	if x != nil {
+		return x.Planned
+	}
+	return nil
+}
+
+func (x *PlanResourceResponse) GetUnknown() []*Path {
+	if x != nil {
+		return x.Unknown
+	}
+	return nil
+}
+
+func (x *PlanResourceResponse) GetRequiresReplace() []*Path {
+	if x != nil {
+		return x.RequiresReplace
+	}
+	return nil
+}
+
+func (x *PlanResourceResponse) GetDiagnostics() []*Diagnostic {
+	if x != nil {
+		return x.Diagnostics
+	}
+	return nil
+}
+
 // Strings: length in characters (Unicode code points). Bounds are inclusive.
 type Validator_Length struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2416,7 +2589,7 @@ type Validator_Length struct {
 
 func (x *Validator_Length) Reset() {
 	*x = Validator_Length{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[37]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2428,7 +2601,7 @@ func (x *Validator_Length) String() string {
 func (*Validator_Length) ProtoMessage() {}
 
 func (x *Validator_Length) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[37]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2472,7 +2645,7 @@ type Validator_Pattern struct {
 
 func (x *Validator_Pattern) Reset() {
 	*x = Validator_Pattern{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[38]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2484,7 +2657,7 @@ func (x *Validator_Pattern) String() string {
 func (*Validator_Pattern) ProtoMessage() {}
 
 func (x *Validator_Pattern) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[38]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2524,7 +2697,7 @@ type Validator_OneOf struct {
 
 func (x *Validator_OneOf) Reset() {
 	*x = Validator_OneOf{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[39]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2536,7 +2709,7 @@ func (x *Validator_OneOf) String() string {
 func (*Validator_OneOf) ProtoMessage() {}
 
 func (x *Validator_OneOf) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[39]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2570,7 +2743,7 @@ type Validator_Range struct {
 
 func (x *Validator_Range) Reset() {
 	*x = Validator_Range{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[40]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2582,7 +2755,7 @@ func (x *Validator_Range) String() string {
 func (*Validator_Range) ProtoMessage() {}
 
 func (x *Validator_Range) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[40]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2621,7 +2794,7 @@ type Validator_Integer struct {
 
 func (x *Validator_Integer) Reset() {
 	*x = Validator_Integer{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[41]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2633,7 +2806,7 @@ func (x *Validator_Integer) String() string {
 func (*Validator_Integer) ProtoMessage() {}
 
 func (x *Validator_Integer) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[41]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2660,7 +2833,7 @@ type Validator_Size struct {
 
 func (x *Validator_Size) Reset() {
 	*x = Validator_Size{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[42]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2672,7 +2845,7 @@ func (x *Validator_Size) String() string {
 func (*Validator_Size) ProtoMessage() {}
 
 func (x *Validator_Size) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[42]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2711,7 +2884,7 @@ type Type_Object struct {
 
 func (x *Type_Object) Reset() {
 	*x = Type_Object{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[44]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2723,7 +2896,7 @@ func (x *Type_Object) String() string {
 func (*Type_Object) ProtoMessage() {}
 
 func (x *Type_Object) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[44]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2760,7 +2933,7 @@ type Path_Step struct {
 
 func (x *Path_Step) Reset() {
 	*x = Path_Step{}
-	mi := &file_polybridge_v1_provider_proto_msgTypes[46]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2772,7 +2945,7 @@ func (x *Path_Step) String() string {
 func (*Path_Step) ProtoMessage() {}
 
 func (x *Path_Step) ProtoReflect() protoreflect.Message {
-	mi := &file_polybridge_v1_provider_proto_msgTypes[46]
+	mi := &file_polybridge_v1_provider_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2868,11 +3041,13 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1d.polybridge.v1.ResourceSchemaR\x05value:\x028\x01\x1a]\n" +
 	"\x10DataSourcesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.polybridge.v1.ResourceSchemaR\x05value:\x028\x01\"x\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.polybridge.v1.ResourceSchemaR\x05value:\x028\x01\"\x99\x01\n" +
 	"\x0eResourceSchema\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x03R\aversion\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +
-	"\x05block\x18\x03 \x01(\v2\x14.polybridge.v1.BlockR\x05block\"\xd7\x01\n" +
+	"\x05block\x18\x03 \x01(\v2\x14.polybridge.v1.BlockR\x05block\x12\x1f\n" +
+	"\vcustom_plan\x18\x04 \x01(\bR\n" +
+	"customPlan\"\xd7\x01\n" +
 	"\x05Block\x12D\n" +
 	"\n" +
 	"attributes\x18\x01 \x03(\v2$.polybridge.v1.Block.AttributesEntryR\n" +
@@ -3053,7 +3228,19 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"\x06config\x18\x02 \x01(\fR\x06config\x12-\n" +
 	"\aunknown\x18\x03 \x03(\v2\x13.polybridge.v1.PathR\aunknown\"_\n" +
 	" ValidateDataSourceConfigResponse\x12;\n" +
-	"\vdiagnostics\x18\x01 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics2\xe8\b\n" +
+	"\vdiagnostics\x18\x01 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\"\xef\x01\n" +
+	"\x13PlanResourceRequest\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
+	"\x05prior\x18\x02 \x01(\fR\x05prior\x12\x1a\n" +
+	"\bproposed\x18\x03 \x01(\fR\bproposed\x12>\n" +
+	"\x10proposed_unknown\x18\x04 \x03(\v2\x13.polybridge.v1.PathR\x0fproposedUnknown\x12\x16\n" +
+	"\x06config\x18\x05 \x01(\fR\x06config\x12:\n" +
+	"\x0econfig_unknown\x18\x06 \x03(\v2\x13.polybridge.v1.PathR\rconfigUnknown\"\xdc\x01\n" +
+	"\x14PlanResourceResponse\x12\x18\n" +
+	"\aplanned\x18\x01 \x01(\fR\aplanned\x12-\n" +
+	"\aunknown\x18\x02 \x03(\v2\x13.polybridge.v1.PathR\aunknown\x12>\n" +
+	"\x10requires_replace\x18\x03 \x03(\v2\x13.polybridge.v1.PathR\x0frequiresReplace\x12;\n" +
+	"\vdiagnostics\x18\x04 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics2\xc1\t\n" +
 	"\x0fProviderService\x12N\n" +
 	"\tGetSchema\x12\x1f.polybridge.v1.GetSchemaRequest\x1a .polybridge.v1.GetSchemaResponse\x12f\n" +
 	"\x11ConfigureProvider\x12'.polybridge.v1.ConfigureProviderRequest\x1a(.polybridge.v1.ConfigureProviderResponse\x12]\n" +
@@ -3065,7 +3252,8 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"\x0eReadDataSource\x12$.polybridge.v1.ReadDataSourceRequest\x1a%.polybridge.v1.ReadDataSourceResponse\x12u\n" +
 	"\x16ValidateProviderConfig\x12,.polybridge.v1.ValidateProviderConfigRequest\x1a-.polybridge.v1.ValidateProviderConfigResponse\x12u\n" +
 	"\x16ValidateResourceConfig\x12,.polybridge.v1.ValidateResourceConfigRequest\x1a-.polybridge.v1.ValidateResourceConfigResponse\x12{\n" +
-	"\x18ValidateDataSourceConfig\x12..polybridge.v1.ValidateDataSourceConfigRequest\x1a/.polybridge.v1.ValidateDataSourceConfigResponseBDZBgithub.com/polybridge/polybridge/gen/go/polybridge/v1;polybridgev1b\x06proto3"
+	"\x18ValidateDataSourceConfig\x12..polybridge.v1.ValidateDataSourceConfigRequest\x1a/.polybridge.v1.ValidateDataSourceConfigResponse\x12W\n" +
+	"\fPlanResource\x12\".polybridge.v1.PlanResourceRequest\x1a#.polybridge.v1.PlanResourceResponseBDZBgithub.com/polybridge/polybridge/gen/go/polybridge/v1;polybridgev1b\x06proto3"
 
 var (
 	file_polybridge_v1_provider_proto_rawDescOnce sync.Once
@@ -3080,7 +3268,7 @@ func file_polybridge_v1_provider_proto_rawDescGZIP() []byte {
 }
 
 var file_polybridge_v1_provider_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_polybridge_v1_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
+var file_polybridge_v1_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_polybridge_v1_provider_proto_goTypes = []any{
 	(ConfigRule_Kind)(0),                     // 0: polybridge.v1.ConfigRule.Kind
 	(NestedAttributes_Nesting)(0),            // 1: polybridge.v1.NestedAttributes.Nesting
@@ -3120,49 +3308,51 @@ var file_polybridge_v1_provider_proto_goTypes = []any{
 	(*ValidateResourceConfigResponse)(nil),   // 35: polybridge.v1.ValidateResourceConfigResponse
 	(*ValidateDataSourceConfigRequest)(nil),  // 36: polybridge.v1.ValidateDataSourceConfigRequest
 	(*ValidateDataSourceConfigResponse)(nil), // 37: polybridge.v1.ValidateDataSourceConfigResponse
-	nil,                                      // 38: polybridge.v1.Schema.ResourcesEntry
-	nil,                                      // 39: polybridge.v1.Schema.DataSourcesEntry
-	nil,                                      // 40: polybridge.v1.Block.AttributesEntry
-	(*Validator_Length)(nil),                 // 41: polybridge.v1.Validator.Length
-	(*Validator_Pattern)(nil),                // 42: polybridge.v1.Validator.Pattern
-	(*Validator_OneOf)(nil),                  // 43: polybridge.v1.Validator.OneOf
-	(*Validator_Range)(nil),                  // 44: polybridge.v1.Validator.Range
-	(*Validator_Integer)(nil),                // 45: polybridge.v1.Validator.Integer
-	(*Validator_Size)(nil),                   // 46: polybridge.v1.Validator.Size
-	nil,                                      // 47: polybridge.v1.NestedAttributes.AttributesEntry
-	(*Type_Object)(nil),                      // 48: polybridge.v1.Type.Object
-	nil,                                      // 49: polybridge.v1.Type.Object.AttributesEntry
-	(*Path_Step)(nil),                        // 50: polybridge.v1.Path.Step
+	(*PlanResourceRequest)(nil),              // 38: polybridge.v1.PlanResourceRequest
+	(*PlanResourceResponse)(nil),             // 39: polybridge.v1.PlanResourceResponse
+	nil,                                      // 40: polybridge.v1.Schema.ResourcesEntry
+	nil,                                      // 41: polybridge.v1.Schema.DataSourcesEntry
+	nil,                                      // 42: polybridge.v1.Block.AttributesEntry
+	(*Validator_Length)(nil),                 // 43: polybridge.v1.Validator.Length
+	(*Validator_Pattern)(nil),                // 44: polybridge.v1.Validator.Pattern
+	(*Validator_OneOf)(nil),                  // 45: polybridge.v1.Validator.OneOf
+	(*Validator_Range)(nil),                  // 46: polybridge.v1.Validator.Range
+	(*Validator_Integer)(nil),                // 47: polybridge.v1.Validator.Integer
+	(*Validator_Size)(nil),                   // 48: polybridge.v1.Validator.Size
+	nil,                                      // 49: polybridge.v1.NestedAttributes.AttributesEntry
+	(*Type_Object)(nil),                      // 50: polybridge.v1.Type.Object
+	nil,                                      // 51: polybridge.v1.Type.Object.AttributesEntry
+	(*Path_Step)(nil),                        // 52: polybridge.v1.Path.Step
 }
 var file_polybridge_v1_provider_proto_depIdxs = []int32{
 	7,  // 0: polybridge.v1.GetSchemaResponse.schema:type_name -> polybridge.v1.Schema
 	6,  // 1: polybridge.v1.GetSchemaResponse.capabilities:type_name -> polybridge.v1.Capabilities
 	17, // 2: polybridge.v1.GetSchemaResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
 	9,  // 3: polybridge.v1.Schema.provider:type_name -> polybridge.v1.Block
-	38, // 4: polybridge.v1.Schema.resources:type_name -> polybridge.v1.Schema.ResourcesEntry
-	39, // 5: polybridge.v1.Schema.data_sources:type_name -> polybridge.v1.Schema.DataSourcesEntry
+	40, // 4: polybridge.v1.Schema.resources:type_name -> polybridge.v1.Schema.ResourcesEntry
+	41, // 5: polybridge.v1.Schema.data_sources:type_name -> polybridge.v1.Schema.DataSourcesEntry
 	9,  // 6: polybridge.v1.ResourceSchema.block:type_name -> polybridge.v1.Block
-	40, // 7: polybridge.v1.Block.attributes:type_name -> polybridge.v1.Block.AttributesEntry
+	42, // 7: polybridge.v1.Block.attributes:type_name -> polybridge.v1.Block.AttributesEntry
 	10, // 8: polybridge.v1.Block.rules:type_name -> polybridge.v1.ConfigRule
 	0,  // 9: polybridge.v1.ConfigRule.kind:type_name -> polybridge.v1.ConfigRule.Kind
 	15, // 10: polybridge.v1.Attribute.type:type_name -> polybridge.v1.Type
 	13, // 11: polybridge.v1.Attribute.nested:type_name -> polybridge.v1.NestedAttributes
 	14, // 12: polybridge.v1.Attribute.plan:type_name -> polybridge.v1.PlanHints
 	12, // 13: polybridge.v1.Attribute.validators:type_name -> polybridge.v1.Validator
-	41, // 14: polybridge.v1.Validator.length:type_name -> polybridge.v1.Validator.Length
-	42, // 15: polybridge.v1.Validator.pattern:type_name -> polybridge.v1.Validator.Pattern
-	43, // 16: polybridge.v1.Validator.one_of:type_name -> polybridge.v1.Validator.OneOf
-	44, // 17: polybridge.v1.Validator.range:type_name -> polybridge.v1.Validator.Range
-	45, // 18: polybridge.v1.Validator.integer:type_name -> polybridge.v1.Validator.Integer
-	46, // 19: polybridge.v1.Validator.size:type_name -> polybridge.v1.Validator.Size
+	43, // 14: polybridge.v1.Validator.length:type_name -> polybridge.v1.Validator.Length
+	44, // 15: polybridge.v1.Validator.pattern:type_name -> polybridge.v1.Validator.Pattern
+	45, // 16: polybridge.v1.Validator.one_of:type_name -> polybridge.v1.Validator.OneOf
+	46, // 17: polybridge.v1.Validator.range:type_name -> polybridge.v1.Validator.Range
+	47, // 18: polybridge.v1.Validator.integer:type_name -> polybridge.v1.Validator.Integer
+	48, // 19: polybridge.v1.Validator.size:type_name -> polybridge.v1.Validator.Size
 	1,  // 20: polybridge.v1.NestedAttributes.nesting:type_name -> polybridge.v1.NestedAttributes.Nesting
-	47, // 21: polybridge.v1.NestedAttributes.attributes:type_name -> polybridge.v1.NestedAttributes.AttributesEntry
+	49, // 21: polybridge.v1.NestedAttributes.attributes:type_name -> polybridge.v1.NestedAttributes.AttributesEntry
 	2,  // 22: polybridge.v1.Type.primitive:type_name -> polybridge.v1.Type.Primitive
 	15, // 23: polybridge.v1.Type.list:type_name -> polybridge.v1.Type
 	15, // 24: polybridge.v1.Type.set:type_name -> polybridge.v1.Type
 	15, // 25: polybridge.v1.Type.map:type_name -> polybridge.v1.Type
-	48, // 26: polybridge.v1.Type.object:type_name -> polybridge.v1.Type.Object
-	50, // 27: polybridge.v1.Path.steps:type_name -> polybridge.v1.Path.Step
+	50, // 26: polybridge.v1.Type.object:type_name -> polybridge.v1.Type.Object
+	52, // 27: polybridge.v1.Path.steps:type_name -> polybridge.v1.Path.Step
 	3,  // 28: polybridge.v1.Diagnostic.severity:type_name -> polybridge.v1.Diagnostic.Severity
 	16, // 29: polybridge.v1.Diagnostic.attribute:type_name -> polybridge.v1.Path
 	16, // 30: polybridge.v1.ConfigureProviderRequest.unknown:type_name -> polybridge.v1.Path
@@ -3182,39 +3372,46 @@ var file_polybridge_v1_provider_proto_depIdxs = []int32{
 	17, // 44: polybridge.v1.ValidateResourceConfigResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
 	16, // 45: polybridge.v1.ValidateDataSourceConfigRequest.unknown:type_name -> polybridge.v1.Path
 	17, // 46: polybridge.v1.ValidateDataSourceConfigResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
-	8,  // 47: polybridge.v1.Schema.ResourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
-	8,  // 48: polybridge.v1.Schema.DataSourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
-	11, // 49: polybridge.v1.Block.AttributesEntry.value:type_name -> polybridge.v1.Attribute
-	11, // 50: polybridge.v1.NestedAttributes.AttributesEntry.value:type_name -> polybridge.v1.Attribute
-	49, // 51: polybridge.v1.Type.Object.attributes:type_name -> polybridge.v1.Type.Object.AttributesEntry
-	15, // 52: polybridge.v1.Type.Object.AttributesEntry.value:type_name -> polybridge.v1.Type
-	4,  // 53: polybridge.v1.ProviderService.GetSchema:input_type -> polybridge.v1.GetSchemaRequest
-	18, // 54: polybridge.v1.ProviderService.ConfigureProvider:input_type -> polybridge.v1.ConfigureProviderRequest
-	20, // 55: polybridge.v1.ProviderService.CreateResource:input_type -> polybridge.v1.CreateResourceRequest
-	22, // 56: polybridge.v1.ProviderService.ReadResource:input_type -> polybridge.v1.ReadResourceRequest
-	24, // 57: polybridge.v1.ProviderService.UpdateResource:input_type -> polybridge.v1.UpdateResourceRequest
-	26, // 58: polybridge.v1.ProviderService.DeleteResource:input_type -> polybridge.v1.DeleteResourceRequest
-	28, // 59: polybridge.v1.ProviderService.ImportResource:input_type -> polybridge.v1.ImportResourceRequest
-	30, // 60: polybridge.v1.ProviderService.ReadDataSource:input_type -> polybridge.v1.ReadDataSourceRequest
-	32, // 61: polybridge.v1.ProviderService.ValidateProviderConfig:input_type -> polybridge.v1.ValidateProviderConfigRequest
-	34, // 62: polybridge.v1.ProviderService.ValidateResourceConfig:input_type -> polybridge.v1.ValidateResourceConfigRequest
-	36, // 63: polybridge.v1.ProviderService.ValidateDataSourceConfig:input_type -> polybridge.v1.ValidateDataSourceConfigRequest
-	5,  // 64: polybridge.v1.ProviderService.GetSchema:output_type -> polybridge.v1.GetSchemaResponse
-	19, // 65: polybridge.v1.ProviderService.ConfigureProvider:output_type -> polybridge.v1.ConfigureProviderResponse
-	21, // 66: polybridge.v1.ProviderService.CreateResource:output_type -> polybridge.v1.CreateResourceResponse
-	23, // 67: polybridge.v1.ProviderService.ReadResource:output_type -> polybridge.v1.ReadResourceResponse
-	25, // 68: polybridge.v1.ProviderService.UpdateResource:output_type -> polybridge.v1.UpdateResourceResponse
-	27, // 69: polybridge.v1.ProviderService.DeleteResource:output_type -> polybridge.v1.DeleteResourceResponse
-	29, // 70: polybridge.v1.ProviderService.ImportResource:output_type -> polybridge.v1.ImportResourceResponse
-	31, // 71: polybridge.v1.ProviderService.ReadDataSource:output_type -> polybridge.v1.ReadDataSourceResponse
-	33, // 72: polybridge.v1.ProviderService.ValidateProviderConfig:output_type -> polybridge.v1.ValidateProviderConfigResponse
-	35, // 73: polybridge.v1.ProviderService.ValidateResourceConfig:output_type -> polybridge.v1.ValidateResourceConfigResponse
-	37, // 74: polybridge.v1.ProviderService.ValidateDataSourceConfig:output_type -> polybridge.v1.ValidateDataSourceConfigResponse
-	64, // [64:75] is the sub-list for method output_type
-	53, // [53:64] is the sub-list for method input_type
-	53, // [53:53] is the sub-list for extension type_name
-	53, // [53:53] is the sub-list for extension extendee
-	0,  // [0:53] is the sub-list for field type_name
+	16, // 47: polybridge.v1.PlanResourceRequest.proposed_unknown:type_name -> polybridge.v1.Path
+	16, // 48: polybridge.v1.PlanResourceRequest.config_unknown:type_name -> polybridge.v1.Path
+	16, // 49: polybridge.v1.PlanResourceResponse.unknown:type_name -> polybridge.v1.Path
+	16, // 50: polybridge.v1.PlanResourceResponse.requires_replace:type_name -> polybridge.v1.Path
+	17, // 51: polybridge.v1.PlanResourceResponse.diagnostics:type_name -> polybridge.v1.Diagnostic
+	8,  // 52: polybridge.v1.Schema.ResourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
+	8,  // 53: polybridge.v1.Schema.DataSourcesEntry.value:type_name -> polybridge.v1.ResourceSchema
+	11, // 54: polybridge.v1.Block.AttributesEntry.value:type_name -> polybridge.v1.Attribute
+	11, // 55: polybridge.v1.NestedAttributes.AttributesEntry.value:type_name -> polybridge.v1.Attribute
+	51, // 56: polybridge.v1.Type.Object.attributes:type_name -> polybridge.v1.Type.Object.AttributesEntry
+	15, // 57: polybridge.v1.Type.Object.AttributesEntry.value:type_name -> polybridge.v1.Type
+	4,  // 58: polybridge.v1.ProviderService.GetSchema:input_type -> polybridge.v1.GetSchemaRequest
+	18, // 59: polybridge.v1.ProviderService.ConfigureProvider:input_type -> polybridge.v1.ConfigureProviderRequest
+	20, // 60: polybridge.v1.ProviderService.CreateResource:input_type -> polybridge.v1.CreateResourceRequest
+	22, // 61: polybridge.v1.ProviderService.ReadResource:input_type -> polybridge.v1.ReadResourceRequest
+	24, // 62: polybridge.v1.ProviderService.UpdateResource:input_type -> polybridge.v1.UpdateResourceRequest
+	26, // 63: polybridge.v1.ProviderService.DeleteResource:input_type -> polybridge.v1.DeleteResourceRequest
+	28, // 64: polybridge.v1.ProviderService.ImportResource:input_type -> polybridge.v1.ImportResourceRequest
+	30, // 65: polybridge.v1.ProviderService.ReadDataSource:input_type -> polybridge.v1.ReadDataSourceRequest
+	32, // 66: polybridge.v1.ProviderService.ValidateProviderConfig:input_type -> polybridge.v1.ValidateProviderConfigRequest
+	34, // 67: polybridge.v1.ProviderService.ValidateResourceConfig:input_type -> polybridge.v1.ValidateResourceConfigRequest
+	36, // 68: polybridge.v1.ProviderService.ValidateDataSourceConfig:input_type -> polybridge.v1.ValidateDataSourceConfigRequest
+	38, // 69: polybridge.v1.ProviderService.PlanResource:input_type -> polybridge.v1.PlanResourceRequest
+	5,  // 70: polybridge.v1.ProviderService.GetSchema:output_type -> polybridge.v1.GetSchemaResponse
+	19, // 71: polybridge.v1.ProviderService.ConfigureProvider:output_type -> polybridge.v1.ConfigureProviderResponse
+	21, // 72: polybridge.v1.ProviderService.CreateResource:output_type -> polybridge.v1.CreateResourceResponse
+	23, // 73: polybridge.v1.ProviderService.ReadResource:output_type -> polybridge.v1.ReadResourceResponse
+	25, // 74: polybridge.v1.ProviderService.UpdateResource:output_type -> polybridge.v1.UpdateResourceResponse
+	27, // 75: polybridge.v1.ProviderService.DeleteResource:output_type -> polybridge.v1.DeleteResourceResponse
+	29, // 76: polybridge.v1.ProviderService.ImportResource:output_type -> polybridge.v1.ImportResourceResponse
+	31, // 77: polybridge.v1.ProviderService.ReadDataSource:output_type -> polybridge.v1.ReadDataSourceResponse
+	33, // 78: polybridge.v1.ProviderService.ValidateProviderConfig:output_type -> polybridge.v1.ValidateProviderConfigResponse
+	35, // 79: polybridge.v1.ProviderService.ValidateResourceConfig:output_type -> polybridge.v1.ValidateResourceConfigResponse
+	37, // 80: polybridge.v1.ProviderService.ValidateDataSourceConfig:output_type -> polybridge.v1.ValidateDataSourceConfigResponse
+	39, // 81: polybridge.v1.ProviderService.PlanResource:output_type -> polybridge.v1.PlanResourceResponse
+	70, // [70:82] is the sub-list for method output_type
+	58, // [58:70] is the sub-list for method input_type
+	58, // [58:58] is the sub-list for extension type_name
+	58, // [58:58] is the sub-list for extension extendee
+	0,  // [0:58] is the sub-list for field type_name
 }
 
 func init() { file_polybridge_v1_provider_proto_init() }
@@ -3241,9 +3438,9 @@ func file_polybridge_v1_provider_proto_init() {
 		(*Type_Map)(nil),
 		(*Type_Object_)(nil),
 	}
-	file_polybridge_v1_provider_proto_msgTypes[37].OneofWrappers = []any{}
-	file_polybridge_v1_provider_proto_msgTypes[42].OneofWrappers = []any{}
-	file_polybridge_v1_provider_proto_msgTypes[46].OneofWrappers = []any{
+	file_polybridge_v1_provider_proto_msgTypes[39].OneofWrappers = []any{}
+	file_polybridge_v1_provider_proto_msgTypes[44].OneofWrappers = []any{}
+	file_polybridge_v1_provider_proto_msgTypes[48].OneofWrappers = []any{
 		(*Path_Step_Attribute)(nil),
 		(*Path_Step_Key)(nil),
 		(*Path_Step_Index)(nil),
@@ -3254,7 +3451,7 @@ func file_polybridge_v1_provider_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_polybridge_v1_provider_proto_rawDesc), len(file_polybridge_v1_provider_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   47,
+			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -125,42 +125,69 @@ def _decode(f: Field, tp: Any, v: Any, path: PathT) -> Any:
 
 
 def encode(obj: Model, model: type[Model]) -> bytes:
+    """Encode a fully known value (state)."""
     if not isinstance(obj, model):
         raise TypeError(f"expected a {model.__name__}, got {type(obj).__name__}")
-    return json.dumps(_encode_model(obj, ()), separators=(",", ":")).encode()
+    return json.dumps(_encode_model(obj, (), None), separators=(",", ":")).encode()
 
 
-def _encode_model(obj: Any, path: PathT) -> dict:
+def encode_plan(obj: Model, model: type[Model]) -> tuple[bytes, list[pb.Path]]:
+    """Encode a plan: ``Unknown`` values become null and are returned as paths."""
+    if not isinstance(obj, model):
+        raise TypeError(f"expected a {model.__name__}, got {type(obj).__name__}")
+    unknown: list[PathT] = []
+    data = json.dumps(_encode_model(obj, (), unknown), separators=(",", ":")).encode()
+    return data, [to_pb_path(p) for p in unknown]
+
+
+# `unknown` is None when Unknown is an error (state), else the list collecting
+# the paths of Unknown values (plans).
+
+
+def _encode_model(obj: Any, path: PathT, unknown: list[PathT] | None) -> dict:
     out = {}
     for name, f in type(obj)._fields().items():
-        out[name] = _encode(f.tp, getattr(obj, name), (*path, name))
+        out[name] = _encode(f.tp, getattr(obj, name), (*path, name), unknown)
     return out
 
 
-def _encode(tp: Any, v: Any, path: PathT) -> Any:
+def _encode(tp: Any, v: Any, path: PathT, unknown: list[PathT] | None) -> Any:
     if v is None:
         return None
     if v is Unknown:
-        raise ValueError_(path, "is still unknown; set it before returning")
+        if unknown is None:
+            raise ValueError_(path, "is still unknown; set it before returning")
+        unknown.append(path)
+        return None
     if is_model(tp):
         if not isinstance(v, tp):
             raise ValueError_(path, f"expected a {tp.__name__}, got {type(v).__name__}")
-        return _encode_model(v, path)
+        return _encode_model(v, path, unknown)
     coll = _collection(tp)
     if coll:
         kind, elem = coll
         if kind == "map":
             if not isinstance(v, dict):
                 raise ValueError_(path, f"expected a dict, got {type(v).__name__}")
-            return {str(k): _encode(elem, x, (*path, Key(str(k)))) for k, x in v.items()}
-        if kind == "list" and not isinstance(v, (list, tuple)):
-            raise ValueError_(path, f"expected a list, got {type(v).__name__}")
-        if kind == "set" and not isinstance(v, (set, frozenset, list, tuple)):
+            return {str(k): _encode(elem, x, (*path, Key(str(k))), unknown) for k, x in v.items()}
+        if kind == "list":
+            if not isinstance(v, (list, tuple)):
+                raise ValueError_(path, f"expected a list, got {type(v).__name__}")
+            return [_encode(elem, x, (*path, i), unknown) for i, x in enumerate(v)]
+        if not isinstance(v, (set, frozenset, list, tuple)):
             raise ValueError_(path, f"expected a set, got {type(v).__name__}")
-        items = [_encode(elem, x, (*path, i)) for i, x in enumerate(v)]
-        if kind == "set":
-            items.sort(key=lambda x: json.dumps(x, sort_keys=True))
-        return items
+        # Sets are sent sorted. Unknown paths inside an element are indexes into
+        # the sent array, so they follow their element.
+        items = []
+        for j, x in enumerate(v):
+            inner: list[PathT] | None = None if unknown is None else []
+            items.append((_encode(elem, x, (*path, j), inner), inner or []))
+        items.sort(key=lambda it: json.dumps(it[0], sort_keys=True))
+        if unknown is not None:
+            n = len(path)
+            for i, (_, inner) in enumerate(items):
+                unknown.extend((*path, i, *p[n + 1 :]) for p in inner)
+        return [x for x, _ in items]
     if tp is str:
         if not isinstance(v, str):
             raise ValueError_(path, f"expected a str, got {type(v).__name__}")

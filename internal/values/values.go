@@ -130,6 +130,20 @@ func encodeNumber(f *big.Float) any {
 // type typ. It is strict: unknown attribute names and mismatched types are
 // errors that name the offending path.
 func FromJSON(data []byte, typ tftypes.Type) (tftypes.Value, error) {
+	return FromJSONWithUnknown(data, typ, nil)
+}
+
+// FromJSONWithUnknown is FromJSON, except that the values at `unknown` become
+// unknown, whatever the JSON holds there (normally null). Every path must
+// exist in the value, and the root cannot be unknown.
+func FromJSONWithUnknown(data []byte, typ tftypes.Type, unknown []*pbv1.Path) (tftypes.Value, error) {
+	marks := map[string]bool{}
+	for _, p := range unknown {
+		if len(p.GetSteps()) == 0 {
+			return tftypes.Value{}, fmt.Errorf("the whole value cannot be unknown")
+		}
+		marks[FormatPath(p)] = true
+	}
 	if len(bytes.TrimSpace(data)) == 0 {
 		return tftypes.Value{}, fmt.Errorf("empty value; expected a JSON object")
 	}
@@ -142,12 +156,27 @@ func FromJSON(data []byte, typ tftypes.Type) (tftypes.Value, error) {
 	if dec.More() {
 		return tftypes.Value{}, fmt.Errorf("invalid JSON: trailing data after value")
 	}
-	return fromGo(x, typ, nil)
+	v, err := fromGo(x, typ, nil, marks)
+	if err != nil {
+		return tftypes.Value{}, err
+	}
+	if len(marks) > 0 {
+		return tftypes.Value{}, fmt.Errorf("unknown path %s does not exist in the value", sortedKeys(marks)[0])
+	}
+	return v, nil
 }
 
-func fromGo(x any, typ tftypes.Type, path []*pbv1.Path_Step) (tftypes.Value, error) {
+// fromGo converts x; marks holds the unknown paths not yet reached (each is
+// removed when found).
+func fromGo(x any, typ tftypes.Type, path []*pbv1.Path_Step, marks map[string]bool) (tftypes.Value, error) {
 	at := func(format string, args ...any) error {
 		return fmt.Errorf("%s: %s", FormatPath(&pbv1.Path{Steps: path}), fmt.Sprintf(format, args...))
+	}
+	if len(path) > 0 && len(marks) > 0 {
+		if p := FormatPath(&pbv1.Path{Steps: path}); marks[p] {
+			delete(marks, p)
+			return tftypes.NewValue(typ, tftypes.UnknownValue), nil
+		}
 	}
 	if x == nil {
 		return tftypes.NewValue(typ, nil), nil
@@ -193,7 +222,7 @@ func fromGo(x any, typ tftypes.Type, path []*pbv1.Path_Step) (tftypes.Value, err
 		}
 		elems := make([]tftypes.Value, len(arr))
 		for i, e := range arr {
-			v, err := fromGo(e, elemType, append(path, indexStep(int64(i))))
+			v, err := fromGo(e, elemType, append(path, indexStep(int64(i))), marks)
 			if err != nil {
 				return tftypes.Value{}, err
 			}
@@ -213,7 +242,7 @@ func fromGo(x any, typ tftypes.Type, path []*pbv1.Path_Step) (tftypes.Value, err
 		elemType := typ.(tftypes.Map).ElementType
 		elems := make(map[string]tftypes.Value, len(obj))
 		for k, e := range obj {
-			v, err := fromGo(e, elemType, append(path, keyStep(k)))
+			v, err := fromGo(e, elemType, append(path, keyStep(k)), marks)
 			if err != nil {
 				return tftypes.Value{}, err
 			}
@@ -233,7 +262,7 @@ func fromGo(x any, typ tftypes.Type, path []*pbv1.Path_Step) (tftypes.Value, err
 		}
 		attrs := make(map[string]tftypes.Value, len(ot.AttributeTypes))
 		for k, attrType := range ot.AttributeTypes {
-			v, err := fromGo(obj[k], attrType, append(path, attrStep(k)))
+			v, err := fromGo(obj[k], attrType, append(path, attrStep(k)), marks)
 			if err != nil {
 				return tftypes.Value{}, err
 			}

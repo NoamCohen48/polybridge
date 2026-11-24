@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+
+	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
 )
 
 var objType = tftypes.Object{AttributeTypes: map[string]tftypes.Type{
@@ -97,6 +99,51 @@ func TestUnknownsBecomeNullWithPaths(t *testing.T) {
 	}
 	if want := `name ports tags["env"]`; strings.Join(got, " ") != want {
 		t.Fatalf("unknown paths: got %q want %q", strings.Join(got, " "), want)
+	}
+}
+
+func TestFromJSONWithUnknown(t *testing.T) {
+	v := tftypes.NewValue(objType, map[string]tftypes.Value{
+		"name":  tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+		"count": tftypes.NewValue(tftypes.Number, 1),
+		"on":    tftypes.NewValue(tftypes.Bool, nil),
+		"tags": tftypes.NewValue(tftypes.Map{ElementType: tftypes.String}, map[string]tftypes.Value{
+			"env": tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+		}),
+		"ports": tftypes.NewValue(tftypes.List{ElementType: tftypes.Number}, []tftypes.Value{
+			tftypes.NewValue(tftypes.Number, 80), tftypes.NewValue(tftypes.Number, tftypes.UnknownValue),
+		}),
+		"users":  tftypes.NewValue(tftypes.Set{ElementType: tftypes.String}, tftypes.UnknownValue),
+		"nested": tftypes.NewValue(objType.AttributeTypes["nested"], nil),
+	})
+	data, unknown, err := ToJSON(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := FromJSONWithUnknown(data, objType, unknown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !back.Equal(v) {
+		t.Fatalf("round trip mismatch:\n got %s\nwant %s", back, v)
+	}
+
+	path := func(steps ...*pbv1.Path_Step) []*pbv1.Path { return []*pbv1.Path{{Steps: steps}} }
+	for name, tc := range map[string]struct {
+		unknown []*pbv1.Path
+		want    string
+	}{
+		"root":           {[]*pbv1.Path{{}}, "the whole value cannot be unknown"},
+		"missing index":  {path(attrStep("ports"), indexStep(5)), "unknown path ports[5] does not exist"},
+		"null parent":    {path(attrStep("nested"), attrStep("x")), "unknown path nested.x does not exist"},
+		"key, not field": {path(keyStep("name")), `unknown path ["name"] does not exist`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := FromJSONWithUnknown(data, objType, tc.unknown)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 

@@ -331,7 +331,7 @@ def _default(f: Field, kind: Kind, top: bool) -> bytes:
     from .codec import ValueError_, _encode  # codec imports this module
 
     try:
-        return json.dumps(_encode(f.tp, f.info.default, ()), separators=(",", ":")).encode()
+        return json.dumps(_encode(f.tp, f.info.default, (), None), separators=(",", ":")).encode()
     except ValueError_ as e:
         raise SchemaError(f"{where}: invalid default {f.info.default!r}: {e.message}") from None
 

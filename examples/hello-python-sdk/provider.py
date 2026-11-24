@@ -106,6 +106,20 @@ class File(Resource):
                 )
             seen.add(e.name)
 
+    def plan(self, prior: File | None, ctx) -> None:
+        # Known before apply: the plan shows the new hash and size instead of "(known after apply)".
+        if self.content is not Unknown and self.encoding is not Unknown:
+            self.sha256, self.size = sha256(self.content), len(self.content.encode(self.encoding))
+        if self.extra_files is not Unknown:
+            for e in self.extra_files or []:
+                if e.content is not Unknown:
+                    e.sha256 = sha256(e.content)
+        # Handing the file to another team recreates it; setting the first owner doesn't.
+        old = prior.metadata.owner if prior and prior.metadata else None
+        new = self.metadata.owner if self.metadata not in (None, Unknown) else None
+        if old and new is not None and new is not Unknown and new != old:
+            ctx.requires_replace(("metadata", "owner"))
+
     def _write(self, ctx, prior: File | None = None) -> File:
         path = resolve(ctx, self.path)
         path.parent.mkdir(parents=True, exist_ok=True)

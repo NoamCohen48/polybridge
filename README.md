@@ -7,7 +7,7 @@ small gRPC protocol, [`protocol/polybridge/v1/provider.proto`](protocol/polybrid
 declares real, typed resources from `GetSchema`, so users write `hello_file`, not an untyped blob. Any language
 with gRPC support works from the `protoc`-generated stubs.
 
-> Status: **early, not in production.** The shim, the protocol (nested attributes, validators, defaults) and a Python SDK
+> Status: **early, not in production.** The shim, the protocol (nested attributes, validators, defaults, a plan hook) and a Python SDK
 > work end to end on OpenTofu and Terraform. Plan and design: [`.docs/report.md`](.docs/report.md).
 
 ## Python in one screen
@@ -55,7 +55,7 @@ Terraform/OpenTofu ──tfplugin6──▶ shim (Go, terraform-provider-<name>)
 3. Your code serves `ProviderService` on that address. The shim calls `GetSchema`, builds the Terraform schema at
    runtime, and forwards every operation. Values travel as JSON.
 4. The shim does the Terraform-specific work: planning (computed values, `requires_replace`,
-   `use_state_for_unknown`), declarative validators, config rules and defaults, value conversion, validating your responses,
+   `use_state_for_unknown`, plus an optional plan hook into your code), declarative validators, config rules and defaults, value conversion, validating your responses,
    and process supervision.
 
 ## Try the example

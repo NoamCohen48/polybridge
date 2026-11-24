@@ -274,10 +274,10 @@ func TestRules(t *testing.T) {
 func TestReadablePath(t *testing.T) {
 	setElem := types.ObjectValueMust(map[string]attr.Type{"u": types.StringType}, map[string]attr.Value{"u": types.StringValue("x")})
 	p := path.Root("acl").AtSetValue(setElem).AtName("access")
-	if got := readable(p); got != "acl.access" {
+	if got := Readable(p); got != "acl.access" {
 		t.Fatalf("set path: %q", got)
 	}
-	if got := readable(path.Root("rules").AtListIndex(2).AtName("tags").AtMapKey("env")); got != `rules[2].tags["env"]` {
+	if got := Readable(path.Root("rules").AtListIndex(2).AtName("tags").AtMapKey("env")); got != `rules[2].tags["env"]` {
 		t.Fatalf("list/map path: %q", got)
 	}
 }

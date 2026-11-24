@@ -57,6 +57,7 @@ already work.
 | 11-21 | Python tooling | **uv + ruff** only, `uv_build` backend |
 | 11-21 | Python SDK shape | Resources are `Model` subclasses whose **annotated fields are the schema**. Lifecycle methods run on the data itself: `self` is the plan in `create`, the state in `read`/`delete`. `T \| None` means optional, plain `T` required, `attr()` overrides. `read` signals gone with `raise NotFound()` (not `return None`, which is too easy to do by accident) |
 | 11-24 | Validators: where do they run? | **Two layers.** Common checks (length, pattern, one_of, range, integer, size) and cross-attribute rules (conflicting, required_together, at_least_one_of, exactly_one_of) are **declared in the schema and enforced by the shim** at plan time, so every language gets them with no code and no RPC. Anything else goes to optional `Validate*Config` RPCs (capability `validate_config`) |
+| 11-24 | Plan hook: how does provider code shape the plan? | **`PlanResource` RPC, opted into per resource type** (`ResourceSchema.custom_plan`) instead of a global capability, so types without a hook cost no RPC. It runs *after* the shim's defaults and plan-hint modifiers and returns the whole plan plus unknown paths and extra `requires_replace` paths. The shim checks that only computed attributes changed, naming the attribute, before Terraform's generic "inconsistent plan" error can fire. Not called on destroy |
 | 11-24 | Defaults | **`default_value` (JSON) on the attribute.** Resources use framework defaults (optional+computed, shown in the plan, at any depth). Provider config has no framework defaults, so the shim fills top-level nulls before validate/configure. Data sources: rejected. In Python, `port: int = 80` *is* the Terraform default |
 | 11-20 | Typed access without SDKs | The SDKs derive schema and types from one declaration. The shim validates every child response against the schema at runtime. A schema→proto export for raw-stub languages is a possible later helper, not core |
 
@@ -100,7 +101,7 @@ transport          gRPC on the unix socket the shim gives you
 | D3 | **gRPC + protobuf** between shim and child, over a unix socket | Stubs in every language for free; stdout stays free; concurrency, cancellation and deadlines built in. *Replaces JSON-RPC/stdio* |
 | D4 | **One long-lived child per shim process**, started on first need | Interpreter start-up is paid once per Terraform process, not once per resource |
 | D5 | **Manifest** (`polybridge.yaml`) found through env var, then embedded trailer, then a file next to the binary | Needed before configure, because the schema comes before provider config |
-| D6 | **The shim owns default planning**: computed values unknown, `requiresReplace`, `useStateForUnknown`. A child plan hook is optional (M1+) | Authors don't need to learn Terraform's planning rules |
+| D6 | **The shim owns default planning**: computed values unknown, `requiresReplace`, `useStateForUnknown`. A child plan hook (`PlanResource`) is optional, per resource type | Authors don't need to learn Terraform's planning rules |
 | D7 | **Schema from code only** (`GetSchema`). `schema.json` is a generated, hash-checked cache | One source of truth, no drift |
 | D8 | **Resource values are JSON bytes plus a list of unknown paths**, not protobuf fields | Keeps `.proto` generic; exact numbers (no double rounding); null vs unknown stays lossless |
 | D9 | **No codegen in PolyBridge.** Only `protoc` | The project stays a bridge; nothing to maintain per language |
@@ -117,7 +118,7 @@ transport          gRPC on the unix socket the shim gives you
 | `ReadDataSource` | Data sources | If any are declared |
 | `ImportResource` | Import by ID | Optional (capability) |
 | `ValidateProviderConfig` / `ValidateResourceConfig` / `ValidateDataSourceConfig` | Custom config checks at validate/plan time, before configure; values may be unknown | Optional (capability `validate_config`; an unimplemented one is skipped) |
-| `PlanResource` | Custom plan hook | Optional (capability, M1+) |
+| `PlanResource` | Custom plan hook: fill computed values known before apply, mark values unknown, require replacement from the values. Runs after defaults and plan hints; not on destroy | Optional, per type (`ResourceSchema.custom_plan`) |
 
 - **Value encoding (D8):**
   - Objects are UTF-8 JSON with every attribute present. `null` means null.
@@ -146,6 +147,11 @@ transport          gRPC on the unix socket the shim gives you
   - Provider config, top-level only: the attribute must be optional, and the shim fills nulls before
     `ValidateProviderConfig`/`ConfigureProvider`. Unknown values stay unknown.
   - Data sources: not allowed.
+- **Plan hook:** `PlanResource` gets `prior` (JSON null on create), `proposed` and `config`, each with unknown
+  paths. It returns `planned` (empty keeps `proposed`) with its own `unknown` paths (list and set elements by
+  index in the JSON array), `requires_replace` paths and diagnostics. The shim decodes the plan strictly, rejects
+  changes to non-computed attributes (descending into list, map and single nested attributes; sets are left to
+  Terraform) and checks at apply that Create/Update kept every planned known value, as before.
 - **Errors:** domain problems come back as `diagnostics` (severity, summary, detail, attribute path). A gRPC error
   status means the child crashed or broke the protocol, and is shown as an error diagnostic.
 
@@ -205,7 +211,7 @@ the process group). `Pdeathsig` covers SIGKILL of the shim on Linux.
 |---|---|---|
 | **M0: spike** (now) | `provider.proto`; shim with runtime-built schema, value codec and default planner; child supervisor; raw-stub Python example (`hello_file`); end-to-end with OpenTofu | `tofu apply` creates, updates, replaces, detects drift on and destroys a typed `hello_file` written in Python. D1 confirmed or rejected |
 | **M1: MVP** | Python SDK (decorators, type-hint schema, unknown handling, diagnostics); import; nested attributes; validators ✅; `polybridge` CLI (`init`, `dev`, `schema`); acceptance tests on Terraform + OpenTofu; Pulumi "Any Terraform Provider" check | All P0 requirements met; quickstart under 10 minutes |
-| **M2** | TS SDK; plan hook; schema cache + lazy start; `release` (zips, SHA256SUMS, registry manifest, embedded manifest); docs generation; Docker preset | First external provider published to the OpenTofu registry |
+| **M2** | TS SDK; plan hook ✅; schema cache + lazy start; `release` (zips, SHA256SUMS, registry manifest, embedded manifest); docs generation; Docker preset | First external provider published to the OpenTofu registry |
 | **M3: v1.0** | Ephemeral resources, functions, state upgrades, write-only attributes, timeouts, Windows, protocol frozen at v1 | All P1 requirements met |
 | **M4** | Actions, list resources, identity import, more SDKs, optional Pulumi-provider adapter, optional schema→proto export | — |
 
@@ -399,7 +405,7 @@ class File(Resource):
   test.
 - A no-change plan takes ~0.45 s against ~0.41 s for raw stubs; the SDK import costs ~40 ms over 3 provider starts.
 
-**Not done yet:** validators and Terraform-side defaults (both done 11-24, below), a `plan` hook, private state, timeouts, ephemeral resources
+**Not done yet:** validators, Terraform-side defaults and the `plan` hook (all done 11-24, below), private state, timeouts, ephemeral resources
 and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't published.
 
 ### 2026-11-24: validators
@@ -483,3 +489,37 @@ and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't pu
 - No provider defaults inside nested attributes.
 - Plan modifiers run after defaults, so `requires_replace` on a defaulted attribute replaces the resource when
   the default changes between provider versions.
+
+### 2026-11-24: plan hook
+
+**Protocol:** `PlanResource` RPC and `ResourceSchema.custom_plan`. Request: `prior` (null on create), `proposed`
+(after defaults and hints) and `config`, each with unknown paths. Response: `planned` (empty = unchanged),
+`unknown`, `requires_replace`, `diagnostics`.
+
+**Shim** (`internal/provider/plan.go`, `values.FromJSONWithUnknown`):
+- `ModifyPlan` calls the hook for types that declared it, skipping destroys.
+- The returned plan is decoded strictly. Unknown paths must exist, and the root can't be unknown.
+- `checkFixed` rejects changes to non-computed attributes with the attribute path, descending into nested
+  attributes that contain computed ones (single, list, map; not sets).
+- The existing apply-time check (`checkPlanKept`) still guarantees Create/Update return what the plan promised.
+
+**SDK:**
+- Optional `plan(self, prior, ctx)` on a Resource. `self` is the proposed plan, `prior` the state or None, and
+  `ctx.resource_config` the config as written.
+- Set computed fields, set fields to `Unknown`, call `ctx.requires_replace(...)`.
+- `codec.encode_plan` lets `Unknown` through and returns its paths. Inside sets, the paths follow their element
+  after sorting.
+
+**Examples (both):**
+- `plan` computes `sha256`, `size` and `extra_files[*].sha256` from the planned content, so the plan shows them
+  instead of "(known after apply)". e2e checks the exact new hash and `size 18 -> 20` in the plan, and that apply
+  stores the same hash.
+- Changing `metadata.owner` from one team to another forces replacement; setting it the first time doesn't. e2e
+  checks "forces replacement".
+- 42 checks on both engines for both examples; chaos OK.
+
+**Limits:**
+- Not called on destroy (no destroy-time warnings yet).
+- `requires_replace` can't address set elements; put it on the set.
+- The provider must be configured before planning, as for every other resource RPC. With an unknown provider
+  config, the hook sees whatever `configure` made of it.

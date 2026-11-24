@@ -54,9 +54,9 @@ if __name__ == "__main__":
 
 ```python
 class Server(Resource):
-    port: int = 8080                          # Terraform default: shown in the plan when not configured
+    port: int = 8080  # Terraform default: shown in the plan when not configured
     tags: dict[str, str] = attr(default={"env": "dev"})
-    zones: list[str] | None = None            # `= None` means no default
+    zones: list[str] | None = None  # `= None` means no default
 ```
 
 - A field with a default is optional, and computed in resources (Terraform requires that).
@@ -97,5 +97,25 @@ class Firewall(Resource):
 - `validate()` runs at plan time, before `configure`. Values that depend on other resources are `Unknown`, so skip
   checks on them. `ctx.error()` reports several problems at once; `raise ProviderError` stops at the first.
 - Use `v.size`, not a bare `size` import: a field called `size` would shadow it inside the class body.
+
+## Planning
+
+```python
+class File(Resource):
+    content: str
+    owner: str | None = None
+    sha256: str = attr(computed=True)
+
+    def plan(self, prior, ctx):  # self is the proposed plan; prior is None on create
+        if self.content is not Unknown:
+            self.sha256 = sha(self.content)  # shown in the plan instead of "(known after apply)"
+        if prior and prior.owner and self.owner not in (None, Unknown, prior.owner):
+            ctx.requires_replace("owner")  # changing hands recreates it
+```
+
+- Optional. It runs after defaults and `attr()` plan flags, during plan and again at apply, not on destroy.
+- Only computed fields may change. Set them to a value (create/update must then produce exactly that) or to
+  `Unknown`.
+- `ctx.resource_config` is the configuration as written, to tell a value the user set from a default.
 
 Development: `uv sync`, `uv run pytest`, `uv run ruff check`, `uv run ruff format`.

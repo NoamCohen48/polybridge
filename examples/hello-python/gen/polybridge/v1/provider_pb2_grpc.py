@@ -89,6 +89,11 @@ class ProviderServiceStub:
                 request_serializer=polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigRequest.SerializeToString,
                 response_deserializer=polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigResponse.FromString,
                 _registered_method=True)
+        self.PlanResource = channel.unary_unary(
+                '/polybridge.v1.ProviderService/PlanResource',
+                request_serializer=polybridge_dot_v1_dot_provider__pb2.PlanResourceRequest.SerializeToString,
+                response_deserializer=polybridge_dot_v1_dot_provider__pb2.PlanResourceResponse.FromString,
+                _registered_method=True)
 
 
 class ProviderServiceServicer:
@@ -172,6 +177,18 @@ class ProviderServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def PlanResource(self, request, context):
+        """Optional custom planning, only called for resource types whose schema sets
+        custom_plan. Runs during `plan` (and again during `apply`, with more values
+        known) after the shim has applied defaults and plan hints, whenever the
+        resource is created or updated (not destroyed). Use it to fill in computed
+        values that can be known before apply, to mark values that will change as
+        unknown, or to require replacement based on the values.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_ProviderServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -229,6 +246,11 @@ def add_ProviderServiceServicer_to_server(servicer, server):
                     servicer.ValidateDataSourceConfig,
                     request_deserializer=polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigRequest.FromString,
                     response_serializer=polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigResponse.SerializeToString,
+            ),
+            'PlanResource': grpc.unary_unary_rpc_method_handler(
+                    servicer.PlanResource,
+                    request_deserializer=polybridge_dot_v1_dot_provider__pb2.PlanResourceRequest.FromString,
+                    response_serializer=polybridge_dot_v1_dot_provider__pb2.PlanResourceResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -528,6 +550,33 @@ class ProviderService:
             '/polybridge.v1.ProviderService/ValidateDataSourceConfig',
             polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigRequest.SerializeToString,
             polybridge_dot_v1_dot_provider__pb2.ValidateDataSourceConfigResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def PlanResource(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/polybridge.v1.ProviderService/PlanResource',
+            polybridge_dot_v1_dot_provider__pb2.PlanResourceRequest.SerializeToString,
+            polybridge_dot_v1_dot_provider__pb2.PlanResourceResponse.FromString,
             options,
             channel_credentials,
             insecure,

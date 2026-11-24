@@ -51,6 +51,11 @@ variable "encoding" {
   default = null
 }
 
+variable "owner" {
+  type    = string
+  default = "platform-team"
+}
+
 variable "mkdirs" {
   type    = bool
   default = null
@@ -70,7 +75,7 @@ resource "hello_file" "greeting" {
   }
 
   metadata = {
-    owner  = "platform-team"
+    owner  = var.owner
     labels = { tier = "demo" }
   }
   extra_files = var.extras

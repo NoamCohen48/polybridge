@@ -51,6 +51,7 @@ const (
 	ProviderService_ValidateProviderConfig_FullMethodName   = "/polybridge.v1.ProviderService/ValidateProviderConfig"
 	ProviderService_ValidateResourceConfig_FullMethodName   = "/polybridge.v1.ProviderService/ValidateResourceConfig"
 	ProviderService_ValidateDataSourceConfig_FullMethodName = "/polybridge.v1.ProviderService/ValidateDataSourceConfig"
+	ProviderService_PlanResource_FullMethodName             = "/polybridge.v1.ProviderService/PlanResource"
 )
 
 // ProviderServiceClient is the client API for ProviderService service.
@@ -80,6 +81,13 @@ type ProviderServiceClient interface {
 	ValidateProviderConfig(ctx context.Context, in *ValidateProviderConfigRequest, opts ...grpc.CallOption) (*ValidateProviderConfigResponse, error)
 	ValidateResourceConfig(ctx context.Context, in *ValidateResourceConfigRequest, opts ...grpc.CallOption) (*ValidateResourceConfigResponse, error)
 	ValidateDataSourceConfig(ctx context.Context, in *ValidateDataSourceConfigRequest, opts ...grpc.CallOption) (*ValidateDataSourceConfigResponse, error)
+	// Optional custom planning, only called for resource types whose schema sets
+	// custom_plan. Runs during `plan` (and again during `apply`, with more values
+	// known) after the shim has applied defaults and plan hints, whenever the
+	// resource is created or updated (not destroyed). Use it to fill in computed
+	// values that can be known before apply, to mark values that will change as
+	// unknown, or to require replacement based on the values.
+	PlanResource(ctx context.Context, in *PlanResourceRequest, opts ...grpc.CallOption) (*PlanResourceResponse, error)
 }
 
 type providerServiceClient struct {
@@ -200,6 +208,16 @@ func (c *providerServiceClient) ValidateDataSourceConfig(ctx context.Context, in
 	return out, nil
 }
 
+func (c *providerServiceClient) PlanResource(ctx context.Context, in *PlanResourceRequest, opts ...grpc.CallOption) (*PlanResourceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlanResourceResponse)
+	err := c.cc.Invoke(ctx, ProviderService_PlanResource_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ProviderServiceServer is the server API for ProviderService service.
 // All implementations must embed UnimplementedProviderServiceServer
 // for forward compatibility.
@@ -227,6 +245,13 @@ type ProviderServiceServer interface {
 	ValidateProviderConfig(context.Context, *ValidateProviderConfigRequest) (*ValidateProviderConfigResponse, error)
 	ValidateResourceConfig(context.Context, *ValidateResourceConfigRequest) (*ValidateResourceConfigResponse, error)
 	ValidateDataSourceConfig(context.Context, *ValidateDataSourceConfigRequest) (*ValidateDataSourceConfigResponse, error)
+	// Optional custom planning, only called for resource types whose schema sets
+	// custom_plan. Runs during `plan` (and again during `apply`, with more values
+	// known) after the shim has applied defaults and plan hints, whenever the
+	// resource is created or updated (not destroyed). Use it to fill in computed
+	// values that can be known before apply, to mark values that will change as
+	// unknown, or to require replacement based on the values.
+	PlanResource(context.Context, *PlanResourceRequest) (*PlanResourceResponse, error)
 	mustEmbedUnimplementedProviderServiceServer()
 }
 
@@ -269,6 +294,9 @@ func (UnimplementedProviderServiceServer) ValidateResourceConfig(context.Context
 }
 func (UnimplementedProviderServiceServer) ValidateDataSourceConfig(context.Context, *ValidateDataSourceConfigRequest) (*ValidateDataSourceConfigResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ValidateDataSourceConfig not implemented")
+}
+func (UnimplementedProviderServiceServer) PlanResource(context.Context, *PlanResourceRequest) (*PlanResourceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PlanResource not implemented")
 }
 func (UnimplementedProviderServiceServer) mustEmbedUnimplementedProviderServiceServer() {}
 func (UnimplementedProviderServiceServer) testEmbeddedByValue()                         {}
@@ -489,6 +517,24 @@ func _ProviderService_ValidateDataSourceConfig_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProviderService_PlanResource_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlanResourceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).PlanResource(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_PlanResource_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).PlanResource(ctx, req.(*PlanResourceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ProviderService_ServiceDesc is the grpc.ServiceDesc for ProviderService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -539,6 +585,10 @@ var ProviderService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ValidateDataSourceConfig",
 			Handler:    _ProviderService_ValidateDataSourceConfig_Handler,
+		},
+		{
+			MethodName: "PlanResource",
+			Handler:    _ProviderService_PlanResource_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

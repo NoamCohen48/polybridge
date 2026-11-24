@@ -75,6 +75,7 @@ SCHEMA = pb.Schema(
     resources={
         "file": pb.ResourceSchema(
             description="A local text file.",
+            custom_plan=True,  # the shim calls PlanResource for this type
             block=pb.Block(attributes={
                 "path": attr(STRING, required=True, requires_replace=True,
                              description="File path. Changing it replaces the file."),
@@ -149,11 +150,15 @@ def error(summary: str, detail: str = "", attribute: str | tuple | None = None) 
     return d
 
 
+def steps_of(path) -> tuple:
+    return tuple(getattr(s, s.WhichOneof("step")) for s in path.steps)
+
+
 def is_unknown(unknown, *steps) -> bool:
     """Whether the value at `steps` (or a parent of it) is unknown."""
     for p in unknown:
-        got = [getattr(s, s.WhichOneof("step")) for s in p.steps]
-        if list(steps[:len(got)]) == got:
+        got = steps_of(p)
+        if steps[:len(got)] == got:
             return True
     return False
 
@@ -205,6 +210,36 @@ class HelloProvider(rpc.ProviderServiceServicer):
                     attribute=("extra_files", i, "name")))
             seen.add(e["name"])
         return pb.ValidateResourceConfigResponse(diagnostics=problems)
+
+    # ---------------------------------------------------------------- planning
+
+    # Called during plan for resources with custom_plan, after the shim applied
+    # defaults and plan hints. Fills in values that are known before apply and
+    # decides replacement from the values.
+    def PlanResource(self, request, context):
+        plan = json.loads(request.proposed)
+        prior = json.loads(request.prior)  # None on create
+        unknown = list(request.proposed_unknown)
+        filled = set()
+        if not is_unknown(unknown, "content") and not is_unknown(unknown, "encoding"):
+            plan["sha256"] = sha256(plan["content"])
+            plan["size"] = len(plan["content"].encode(plan["encoding"]))
+            filled |= {("sha256",), ("size",)}
+        for i, e in enumerate(plan.get("extra_files") or []):
+            if not is_unknown(unknown, "extra_files", i, "content"):
+                e["sha256"] = sha256(e["content"])
+                filled.add(("extra_files", i, "sha256"))
+        still_unknown = [p for p in unknown if steps_of(p) not in filled]
+
+        # Handing the file to another team recreates it; setting the first owner doesn't.
+        replace = []
+        old = ((prior or {}).get("metadata") or {}).get("owner")
+        new = (plan.get("metadata") or {}).get("owner")
+        if old and new is not None and not is_unknown(unknown, "metadata", "owner") and new != old:
+            replace.append(pb.Path(steps=[pb.Path.Step(attribute="metadata"), pb.Path.Step(attribute="owner")]))
+
+        return pb.PlanResourceResponse(planned=json.dumps(plan).encode(), unknown=still_unknown,
+                                       requires_replace=replace)
 
     # ---------------------------------------------------------------- resource
 

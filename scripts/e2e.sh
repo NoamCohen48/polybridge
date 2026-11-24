@@ -152,11 +152,23 @@ code=$(plan_code -var 'content=updated by terraform')
 grep -q "updated in-place" "$WORK/plan.txt" || { cat "$WORK/plan.txt"; die "expected in-place update"; }
 grep -q "must be replaced" "$WORK/plan.txt" && die "content change should not replace"
 ok "planned as in-place update"
+NEWSHA="$(printf 'updated by terraform' | sha256sum | cut -d' ' -f1)"
+grep -q "\"$SHA1\" -> \"$NEWSHA\"" "$WORK/plan.txt" && grep -Eq 'size += 18 -> 20' "$WORK/plan.txt" \
+  || { cat "$WORK/plan.txt"; die "custom plan should show the new sha256 and size"; }
+grep -Eq '~ (sha256|size) += .*known after apply' "$WORK/plan.txt" && { cat "$WORK/plan.txt"; die "sha256/size should be known at plan time"; }
+ok "custom plan: new sha256 and size shown in the plan, not (known after apply)"
 tf apply -auto-approve -var "root=$FILES" -var 'content=updated by terraform' > "$WORK/apply2.txt" || { cat "$WORK/apply2.txt"; die "apply failed"; }
 [[ "$(cat "$FILES/greeting.txt")" == "updated by terraform" ]] || die "file not updated"
 [[ "$(out id)" == "$ID1" ]] || die "id changed on update (use_state_for_unknown broken)"
 [[ "$(out sha256)" != "$SHA1" ]] || die "sha256 not recomputed"
 ok "updated; id kept (use_state_for_unknown), sha256 recomputed"
+[[ "$(out sha256)" == "$NEWSHA" ]] || die "applied sha256 differs from the planned one"
+
+step "custom plan: provider decides replacement from the values"
+code=$(plan_code -var 'content=updated by terraform' -var 'owner=other-team')
+grep -q "must be replaced" "$WORK/plan.txt" && grep -q "forces replacement" "$WORK/plan.txt" \
+  || { cat "$WORK/plan.txt"; die "changing metadata.owner should force replacement"; }
+ok "metadata.owner change planned as replacement"
 
 # ---------------------------------------------------------------- drift
 step "drift: file edited outside terraform"
