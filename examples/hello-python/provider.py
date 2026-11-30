@@ -186,6 +186,9 @@ class HelloProvider(rpc.ProviderServiceServicer):
     def GetSchema(self, request, context):
         return pb.GetSchemaResponse(
             protocol_version="1.0",
+            # The shim refuses to run if these differ from the installed provider's.
+            provider_name="hello",
+            provider_version="0.1.0",
             schema=SCHEMA,
             capabilities=pb.Capabilities(import_resource=True, validate_config=True),
         )

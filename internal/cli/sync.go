@@ -1,0 +1,133 @@
+package cli
+
+import (
+	"bytes"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+
+	"gopkg.in/yaml.v3"
+)
+
+// projectFile is polybridge.providers.yaml: the providers a project uses,
+// checked in so every machine and CI installs the same ones.
+//
+//	providers:
+//	  hello:
+//	    version: 0.1.0                       # optional when the provider reports it
+//	    command: ["uvx", "hello-provider==0.1.0"]
+//	    cwd: ./provider                      # relative to this file; default: Terraform's directory
+//	    env: { LOG_LEVEL: debug }
+//	  other:
+//	    from: ../other/polybridge.yaml       # or take all of that from a manifest
+type projectFile struct {
+	Providers map[string]projectEntry `yaml:"providers"`
+}
+
+type projectEntry struct {
+	Version      string            `yaml:"version"`
+	Command      []string          `yaml:"command"`
+	Cwd          string            `yaml:"cwd"`
+	Env          map[string]string `yaml:"env"`
+	StartTimeout string            `yaml:"startTimeout"`
+	From         string            `yaml:"from"`
+}
+
+func (c *cmd) sync(args []string) error {
+	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
+	var loc common
+	loc.register(fs)
+	file := fs.String("file", ProjectFile, "project file listing the providers")
+	noCheck := fs.Bool("no-check", false, "don't start each provider to check it (every entry needs a version)")
+	copyBin := fs.Bool("copy", runtime.GOOS == "windows", "copy the polybridge binary instead of symlinking it")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("sync takes no arguments, got %q", fs.Args())
+	}
+	if err := loc.resolve(); err != nil {
+		return err
+	}
+	specs, err := readProject(*file)
+	if err != nil {
+		return err
+	}
+	for i, s := range specs {
+		if i > 0 {
+			fmt.Fprintln(c.out)
+		}
+		fmt.Fprintf(c.out, "== %s\n", s.name)
+		if err := c.install(&loc, s, !*noCheck, *copyBin); err != nil {
+			return fmt.Errorf("%s (in %s): %w", s.name, *file, err)
+		}
+	}
+	return nil
+}
+
+func readProject(path string) ([]spec, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("no %s here; create one, or pass --file", path)
+		}
+		return nil, err
+	}
+	var pf projectFile
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&pf); err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", path, err)
+	}
+	if len(pf.Providers) == 0 {
+		return nil, fmt.Errorf("%s lists no providers", path)
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	base := filepath.Dir(abs)
+	rel := func(p string) string {
+		if p == "" || filepath.IsAbs(p) {
+			return p
+		}
+		return filepath.Join(base, p)
+	}
+
+	names := make([]string, 0, len(pf.Providers))
+	for n := range pf.Providers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var out []spec
+	for _, n := range names {
+		e := pf.Providers[n]
+		s := spec{name: n, version: e.Version, cwd: rel(e.Cwd), env: map[string]string{}, startTimeout: e.StartTimeout}
+		for k, v := range e.Env {
+			s.env[k] = v
+		}
+		switch {
+		case e.From != "" && len(e.Command) > 0:
+			return nil, fmt.Errorf("%s: provider %q sets both from and command", path, n)
+		case e.From != "":
+			s.name = ""
+			if err := s.fromManifest(rel(e.From)); err != nil {
+				return nil, err
+			}
+			if s.name != n && s.name != "" {
+				return nil, fmt.Errorf("%s: provider %q comes from %s, which is the %q provider", path, n, e.From, s.name)
+			}
+			s.name = n
+		case len(e.Command) == 0:
+			return nil, fmt.Errorf("%s: provider %q needs a command (or from)", path, n)
+		default:
+			s.command = e.Command
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}

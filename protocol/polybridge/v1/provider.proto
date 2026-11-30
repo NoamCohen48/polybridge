@@ -76,6 +76,11 @@ message GetSchemaResponse {
   Schema schema = 2;
   Capabilities capabilities = 3;
   repeated Diagnostic diagnostics = 4;
+  // The provider's name and version, e.g. "hello" and "0.3.0". When set, the
+  // shim refuses to run if they differ from the installed provider's, so a
+  // command that starts other code than the one Terraform locked fails loudly.
+  string provider_name = 5;
+  string provider_version = 6;
 }
 
 message Capabilities {

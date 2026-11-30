@@ -78,7 +78,11 @@ func Start(ctx context.Context, m *manifest.Manifest) (*Child, error) {
 
 	if err := startLocked(cmd, c); err != nil {
 		os.RemoveAll(dir)
-		return nil, fmt.Errorf("polybridge: starting %q in %s: %w", strings.Join(m.Runtime.Command, " "), cmd.Dir, err)
+		where := cmd.Dir
+		if where == "" {
+			where, _ = os.Getwd()
+		}
+		return nil, fmt.Errorf("polybridge: starting %q in %s: %w", strings.Join(m.Runtime.Command, " "), where, err)
 	}
 	go c.pump(stdout, "stdout")
 	go c.pump(stderr, "stderr")

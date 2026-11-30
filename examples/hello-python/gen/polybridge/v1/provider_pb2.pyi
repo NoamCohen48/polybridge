@@ -14,16 +14,20 @@ class GetSchemaRequest(_message.Message):
     def __init__(self, protocol_version: _Optional[str] = ...) -> None: ...
 
 class GetSchemaResponse(_message.Message):
-    __slots__ = ("protocol_version", "schema", "capabilities", "diagnostics")
+    __slots__ = ("protocol_version", "schema", "capabilities", "diagnostics", "provider_name", "provider_version")
     PROTOCOL_VERSION_FIELD_NUMBER: _ClassVar[int]
     SCHEMA_FIELD_NUMBER: _ClassVar[int]
     CAPABILITIES_FIELD_NUMBER: _ClassVar[int]
     DIAGNOSTICS_FIELD_NUMBER: _ClassVar[int]
+    PROVIDER_NAME_FIELD_NUMBER: _ClassVar[int]
+    PROVIDER_VERSION_FIELD_NUMBER: _ClassVar[int]
     protocol_version: str
     schema: Schema
     capabilities: Capabilities
     diagnostics: _containers.RepeatedCompositeFieldContainer[Diagnostic]
-    def __init__(self, protocol_version: _Optional[str] = ..., schema: _Optional[_Union[Schema, _Mapping]] = ..., capabilities: _Optional[_Union[Capabilities, _Mapping]] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
+    provider_name: str
+    provider_version: str
+    def __init__(self, protocol_version: _Optional[str] = ..., schema: _Optional[_Union[Schema, _Mapping]] = ..., capabilities: _Optional[_Union[Capabilities, _Mapping]] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ..., provider_name: _Optional[str] = ..., provider_version: _Optional[str] = ...) -> None: ...
 
 class Capabilities(_message.Message):
     __slots__ = ("import_resource", "validate_config")

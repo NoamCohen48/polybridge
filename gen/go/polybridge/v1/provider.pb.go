@@ -305,6 +305,11 @@ type GetSchemaResponse struct {
 	Schema          *Schema       `protobuf:"bytes,2,opt,name=schema,proto3" json:"schema,omitempty"`
 	Capabilities    *Capabilities `protobuf:"bytes,3,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
 	Diagnostics     []*Diagnostic `protobuf:"bytes,4,rep,name=diagnostics,proto3" json:"diagnostics,omitempty"`
+	// The provider's name and version, e.g. "hello" and "0.3.0". When set, the
+	// shim refuses to run if they differ from the installed provider's, so a
+	// command that starts other code than the one Terraform locked fails loudly.
+	ProviderName    string `protobuf:"bytes,5,opt,name=provider_name,json=providerName,proto3" json:"provider_name,omitempty"`
+	ProviderVersion string `protobuf:"bytes,6,opt,name=provider_version,json=providerVersion,proto3" json:"provider_version,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -365,6 +370,20 @@ func (x *GetSchemaResponse) GetDiagnostics() []*Diagnostic {
 		return x.Diagnostics
 	}
 	return nil
+}
+
+func (x *GetSchemaResponse) GetProviderName() string {
+	if x != nil {
+		return x.ProviderName
+	}
+	return ""
+}
+
+func (x *GetSchemaResponse) GetProviderVersion() string {
+	if x != nil {
+		return x.ProviderVersion
+	}
+	return ""
 }
 
 type Capabilities struct {
@@ -3199,12 +3218,14 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"\n" +
 	"\x1cpolybridge/v1/provider.proto\x12\rpolybridge.v1\"=\n" +
 	"\x10GetSchemaRequest\x12)\n" +
-	"\x10protocol_version\x18\x01 \x01(\tR\x0fprotocolVersion\"\xeb\x01\n" +
+	"\x10protocol_version\x18\x01 \x01(\tR\x0fprotocolVersion\"\xbb\x02\n" +
 	"\x11GetSchemaResponse\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\tR\x0fprotocolVersion\x12-\n" +
 	"\x06schema\x18\x02 \x01(\v2\x15.polybridge.v1.SchemaR\x06schema\x12?\n" +
 	"\fcapabilities\x18\x03 \x01(\v2\x1b.polybridge.v1.CapabilitiesR\fcapabilities\x12;\n" +
-	"\vdiagnostics\x18\x04 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\"`\n" +
+	"\vdiagnostics\x18\x04 \x03(\v2\x19.polybridge.v1.DiagnosticR\vdiagnostics\x12#\n" +
+	"\rprovider_name\x18\x05 \x01(\tR\fproviderName\x12)\n" +
+	"\x10provider_version\x18\x06 \x01(\tR\x0fproviderVersion\"`\n" +
 	"\fCapabilities\x12'\n" +
 	"\x0fimport_resource\x18\x01 \x01(\bR\x0eimportResource\x12'\n" +
 	"\x0fvalidate_config\x18\x02 \x01(\bR\x0evalidateConfig\"\x85\x03\n" +

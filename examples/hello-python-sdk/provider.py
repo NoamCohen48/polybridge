@@ -28,7 +28,7 @@ class Config(Model):
     mkdirs: bool = attr(default=True, description="Create missing parent directories.")
 
 
-app = Provider("hello", config=Config)
+app = Provider("hello", config=Config, version="0.1.0")  # checked against the installed version
 
 
 @app.configure

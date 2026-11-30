@@ -24,11 +24,13 @@ ok()   { pass=$((pass + 1)); printf '\033[32m  ✓ %s\033[0m\n' "$*"; }
 die()  { printf '\033[31m  ✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
 # ---------------------------------------------------------------- setup
-step "build shim as terraform-provider-hello"
+step "build polybridge"
 DEV="$ROOT/.build/dev"
 mkdir -p "$DEV"
-(cd "$ROOT" && go build -o "$DEV/terraform-provider-hello" ./cmd/terraform-provider-polybridge)
-ok "built $DEV/terraform-provider-hello"
+(cd "$ROOT" && go build -o "$DEV/polybridge" ./cmd/polybridge)
+PB="$DEV/polybridge"
+TARGET="$(go env GOOS)_$(go env GOARCH)"
+ok "built $PB"
 
 WORK="$ROOT/.build/e2e-$ENGINE_NAME-$EXAMPLE_NAME"
 rm -rf "$WORK"
@@ -36,16 +38,16 @@ mkdir -p "$WORK/files"
 cp "$ROOT/examples/hello-python/tf/main.tf" "$WORK/"
 FILES="$WORK/files"
 
-cat > "$WORK/cli.tfrc" <<EOF
-provider_installation {
-  dev_overrides {
-    "polybridge/hello" = "$DEV"
-  }
-  direct {}
-}
-EOF
-export TF_CLI_CONFIG_FILE="$WORK/cli.tfrc"
-export POLYBRIDGE_MANIFEST="$EXAMPLE/polybridge.yaml"
+# Sandbox: Terraform, OpenTofu and polybridge all get a home directory inside
+# the work dir, so the real ~/.terraform.d, ~/.terraformrc and XDG dirs are
+# never read or written. uv keeps using its real cache and Pythons.
+UV_CACHE_DIR="$(uv cache dir)"; UV_PYTHON_INSTALL_DIR="$(uv python dir)"
+export UV_CACHE_DIR UV_PYTHON_INSTALL_DIR
+export HOME="$WORK/home" XDG_DATA_HOME="$WORK/home/.local/share" XDG_CONFIG_HOME="$WORK/home/.config" XDG_CACHE_HOME="$WORK/home/.cache"
+export CHECKPOINT_DISABLE=1
+unset TF_CLI_CONFIG_FILE TF_PLUGIN_CACHE_DIR POLYBRIDGE_MANIFEST POLYBRIDGE_PLUGIN_DIR
+mkdir -p "$HOME"
+PLUGINS="$HOME/.terraform.d/plugins/polybridge.local/polybridge/hello"
 export TF_IN_AUTOMATION=1
 
 tf() { (cd "$WORK" && "$ENGINE" "$@" -no-color 2>&1); }
@@ -53,6 +55,38 @@ plan_code() { set +e; (cd "$WORK" && "$ENGINE" plan -detailed-exitcode -no-color
 out() { (cd "$WORK" && "$ENGINE" output -raw "$1"); }
 
 echo "engine: $("$ENGINE" version | head -1)"
+
+# ---------------------------------------------------------------- install
+step "install: polybridge sync from the project's provider list"
+printf 'providers:\n  hello:\n    from: %s/polybridge.yaml\n' "$EXAMPLE" > "$WORK/polybridge.providers.yaml"
+(cd "$WORK" && "$PB" sync > "$WORK/sync.txt" 2>&1) || { cat "$WORK/sync.txt"; die "polybridge sync failed"; }
+grep -q 'ok (hello 0.1.0: 1 resource, 1 data source)' "$WORK/sync.txt" || { cat "$WORK/sync.txt"; die "sync did not check the provider"; }
+INST="$PLUGINS/0.1.0/$TARGET"
+[[ -L "$INST/terraform-provider-hello_v0.1.0" && -f "$INST/polybridge.yaml" ]] || die "nothing installed at $INST"
+ok "started the provider to check it, linked the shim into $INST"
+"$PB" list | grep -q "polybridge.local/polybridge/hello  0.1.0" || { "$PB" list; die "polybridge list"; }
+ok "polybridge list shows it"
+tf init > "$WORK/init.txt" || { cat "$WORK/init.txt"; die "init failed"; }
+grep -q "Installing polybridge.local/polybridge/hello v0.1.0" "$WORK/init.txt" || { cat "$WORK/init.txt"; die "init did not use the local plugin directory"; }
+ok "init found it in ~/.terraform.d/plugins, no CLI configuration"
+
+step "install: the provider's version is checked"
+set +e; "$PB" add hello --version 0.3.0 --from "$EXAMPLE/polybridge.yaml" > "$WORK/add-bad.txt" 2>&1; code=$?; set -e
+[[ $code -ne 0 ]] && grep -q "Terraform is using hello 0.3.0, but .* started hello 0.1.0" "$WORK/add-bad.txt" || { cat "$WORK/add-bad.txt"; die "add accepted the wrong version"; }
+[[ ! -e "$PLUGINS/0.3.0" ]] || die "a failed add installed something"
+ok "add refuses a version the code doesn't report"
+"$PB" add hello --version 0.2.0 --no-check --from "$EXAMPLE/polybridge.yaml" > /dev/null
+MIS="$WORK/mismatch"
+mkdir -p "$MIS"
+printf '%s\n' 'terraform {' '  required_providers {' \
+  '    hello = { source = "polybridge.local/polybridge/hello", version = "0.2.0" }' '  }' '}' 'provider "hello" {}' > "$MIS/main.tf"
+(cd "$MIS" && "$ENGINE" init -no-color > init.txt 2>&1) || { cat "$MIS/init.txt"; die "init of 0.2.0 failed"; }
+set +e; (cd "$MIS" && "$ENGINE" plan -no-color > plan.txt 2>&1); code=$?; set -e
+[[ $code -ne 0 ]] && grep -q "version mismatch: Terraform is using hello 0.2.0" "$MIS/plan.txt" || { cat "$MIS/plan.txt"; die "plan ran code of another version"; }
+ok "plan fails when the command runs another version than Terraform installed"
+"$PB" remove hello --version 0.2.0 > /dev/null
+[[ ! -e "$PLUGINS/0.2.0" && -e "$PLUGINS/0.1.0" ]] || die "remove --version removed the wrong thing"
+ok "polybridge remove --version"
 
 # ---------------------------------------------------------------- create
 step "apply: create"

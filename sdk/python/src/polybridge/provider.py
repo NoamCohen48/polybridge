@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import importlib.metadata
 import inspect
 import json
 import os
@@ -253,15 +254,28 @@ class Provider:
     >>> @app.resource("file")
     ... class File(Resource): ...
     >>> app.serve()
+
+    ``version`` is reported to the shim, which refuses to run when it differs
+    from the version Terraform installed. Left out, it is the version of the
+    installed distribution that contains the module creating the provider (so
+    ``hello-provider==0.3.0`` reports ``0.3.0``); a plain script reports none.
     """
 
-    def __init__(self, name: str, config: type[Model] | None = None) -> None:
+    def __init__(self, name: str, config: type[Model] | None = None, version: str | None = None) -> None:
         self.name = name
         self.config_model = config
+        self._version = version
+        self._module = _caller_module()
         self.resources: dict[str, type[Resource]] = {}
         self.data_sources: dict[str, type[DataSource]] = {}
         self._configure: Callable[..., Any] | None = None
         self.ctx = Context()
+
+    @property
+    def version(self) -> str | None:
+        if self._version is None:
+            self._version = _distribution_version(self._module) or ""
+        return self._version or None
 
     # registration -------------------------------------------------------
 
@@ -309,6 +323,8 @@ class Provider:
             )
         return pb.GetSchemaResponse(
             protocol_version=PROTOCOL_VERSION,
+            provider_name=self.name,
+            provider_version=self.version or "",
             schema=s,
             capabilities=pb.Capabilities(
                 import_resource=any(_supports_import(c) for c in self.resources.values()),
@@ -636,3 +652,26 @@ class Servicer(rpc.ProviderServiceServicer):
             return {"state": self._result(cls, out, cfg, what)}
 
         return self._handle(pb.ReadDataSourceResponse, "read", body, context)
+
+
+def _caller_module() -> str:
+    """The importable name of the module that called Provider(...)."""
+    g = sys._getframe(2).f_globals
+    name = g.get("__name__", "")
+    if name == "__main__":
+        spec = g.get("__spec__")  # set by `python -m pkg.mod`, None for a script
+        name = spec.name if spec is not None else ""
+    return name
+
+
+def _distribution_version(module: str) -> str | None:
+    """Version of the installed distribution that provides ``module``."""
+    if not module:
+        return None
+    dists = importlib.metadata.packages_distributions().get(module.split(".")[0], [])
+    if len(set(dists)) != 1:
+        return None
+    try:
+        return importlib.metadata.version(dists[0])
+    except importlib.metadata.PackageNotFoundError:
+        return None

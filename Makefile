@@ -28,9 +28,9 @@ lint:
 	cd sdk/python && uv run --frozen ruff check && uv run --frozen ruff format --check
 	cd examples/hello-python-sdk && uv run --frozen ruff check && uv run --frozen ruff format --check
 
-## Build the generic shim
+## Build polybridge (CLI and shim in one binary)
 build:
-	go build -o .build/terraform-provider-polybridge ./cmd/terraform-provider-polybridge
+	go build -o .build/polybridge ./cmd/polybridge
 
 test: test-go test-python
 

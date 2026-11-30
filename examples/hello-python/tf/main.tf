@@ -1,7 +1,8 @@
 terraform {
   required_providers {
     hello = {
-      source = "polybridge/hello"
+      source  = "polybridge.local/polybridge/hello" # installed by `polybridge add` or `polybridge sync`
+      version = "0.1.0"
     }
   }
 }

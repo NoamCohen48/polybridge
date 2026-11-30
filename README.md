@@ -7,15 +7,15 @@ small gRPC protocol, [`protocol/polybridge/v1/provider.proto`](protocol/polybrid
 declares real, typed resources from `GetSchema`, so users write `hello_file`, not an untyped blob. Any language
 with gRPC support works from the `protoc`-generated stubs.
 
-> Status: **early, not in production.** The shim, the protocol (nested attributes, validators, defaults, a plan hook, private state, timeouts) and a Python SDK
-> work end to end on OpenTofu and Terraform. Plan and design: [`.docs/report.md`](.docs/report.md).
+> Status: **early, not in production.** The shim, the protocol (nested attributes, validators, defaults, a plan hook, private state, timeouts),
+> a Python SDK and the `polybridge` CLI (local installs) work end to end on OpenTofu and Terraform. Plan and design: [`.docs/report.md`](.docs/report.md).
 
 ## Python in one screen
 
 ```python
 from polybridge import NotFound, Provider, Resource, attr
 
-app = Provider("hello")
+app = Provider("hello", version="0.1.0")
 
 @app.resource("file")
 class File(Resource):
@@ -43,17 +43,62 @@ app.serve()
 
 Users then write `resource "hello_file" "x" { path = "a.txt", content = "hi" }`. See [`sdk/python`](sdk/python).
 
+## Installing a provider
+
+The author publishes the code (e.g. to PyPI). The user decides how to run it and installs it with the
+`polybridge` CLI:
+
+```console
+$ polybridge add hello -- uvx hello-provider==0.1.0
+Starting `uvx hello-provider==0.1.0` to check it... ok (hello 0.1.0: 1 resource, 1 data source)
+
+Installed polybridge.local/polybridge/hello 0.1.0
+  ~/.terraform.d/plugins/polybridge.local/polybridge/hello/0.1.0/linux_amd64
+
+Use it with:
+  terraform {
+    required_providers {
+      hello = { source = "polybridge.local/polybridge/hello", version = "0.1.0" }
+    }
+  }
+```
+
+Any command works: `python3 -m hello_provider`, a venv's Python, a container. `terraform init` then finds the
+provider in Terraform's local plugin directory with no CLI configuration (OpenTofu too).
+
+- `add` starts the provider once, so a broken command fails now and not in the middle of a plan. It reads the
+  name and version from the provider, or takes them as `NAME` and `--version`.
+- At every start the shim compares the version the provider reports with the installed one and refuses to run
+  on a mismatch. A `python3 -m hello_provider` that picks up 0.2.0 when Terraform locked 0.1.0 fails loudly.
+- `polybridge list`, `polybridge remove hello [--version V]`.
+- Teams check in a `polybridge.providers.yaml` and run `polybridge sync` (also in CI) before `terraform init`:
+
+  ```yaml
+  providers:
+    hello:
+      command: ["uvx", "hello-provider==0.1.0"]
+    mydev:
+      from: ../my-provider/polybridge.yaml   # an author's checkout, run with its own manifest
+  ```
+
+The `polybridge` binary is both the CLI and the shim: `add` symlinks it into the plugin directory as
+`terraform-provider-hello_v0.1.0`, next to a `polybridge.yaml` holding the command, and started under that name it
+serves the provider. `--plugin-dir` (or `$POLYBRIDGE_PLUGIN_DIR`) installs elsewhere. If your CLI config has its own
+`provider_installation` block, which turns the local plugin directory off, `add` prints the `filesystem_mirror`
+block to add.
+
 ## How it works
 
 ```
 Terraform/OpenTofu ──tfplugin6──▶ shim (Go, terraform-provider-<name>) ──polybridge.v1 gRPC, unix socket──▶ your code
 ```
 
-1. Terraform starts `terraform-provider-<name>`, which is the shim binary under that name.
-2. The shim reads `polybridge.yaml` (from `$POLYBRIDGE_MANIFEST`, or next to the binary) and starts
-   `runtime.command` with `POLYBRIDGE_ADDR=unix:///…/s.sock`.
-3. Your code serves `ProviderService` on that address. The shim calls `GetSchema`, builds the Terraform schema at
-   runtime, and forwards every operation. Values travel as JSON.
+1. Terraform starts `terraform-provider-<name>`, which is the `polybridge` binary under that name.
+2. The shim reads `polybridge.yaml` (next to the binary, or from `$POLYBRIDGE_MANIFEST`) and starts
+   `runtime.command` with `POLYBRIDGE_ADDR=unix:///…/s.sock`, in Terraform's working directory unless the manifest
+   sets `cwd`.
+3. Your code serves `ProviderService` on that address. The shim calls `GetSchema`, checks the provider's name and
+   version against the manifest, builds the Terraform schema at runtime, and forwards every operation. Values travel as JSON.
 4. The shim does the Terraform-specific work: planning (computed values, `requires_replace`,
    `use_state_for_unknown`, plus an optional plan hook into your code), declarative validators, config rules and defaults, value conversion, validating your responses,
    and process supervision.
@@ -65,7 +110,8 @@ Requirements: Go, [uv](https://docs.astral.sh/uv/), and `tofu` or `terraform` (o
 ```bash
 make gen          # Go + Python stubs from the .proto
 make test         # Go and Python unit tests
-make e2e          # create / update / nested / drift / replace / import / destroy, both examples, tofu + terraform
+make e2e          # polybridge sync + init, then create / update / nested / drift / replace / import / destroy,
+                  # both examples, tofu + terraform. HOME is sandboxed in .build/: your ~/.terraform.d is untouched
 make chaos        # SIGKILL the shim mid-plan; checks the Python process dies too
 ```
 
@@ -78,7 +124,9 @@ There are two implementations of the same `hello` provider, and both pass the sa
 | Path | What |
 |---|---|
 | `protocol/polybridge/v1/provider.proto` | The protocol. The only contract between shim and provider |
-| `cmd/terraform-provider-polybridge` | Shim entry point |
+| `cmd/polybridge` | The one binary: the CLI, or the shim when started as `terraform-provider-<name>` |
+| `internal/cli` | `polybridge add / list / remove / sync` |
+| `internal/shim` | Shim entry point: manifest, then serve |
 | `internal/manifest` | `polybridge.yaml` discovery and parsing |
 | `internal/child` | Starting and supervising the provider process (unix socket, process group, Pdeathsig) |
 | `internal/schema` | `polybridge.v1.Schema` → terraform-plugin-framework schemas |

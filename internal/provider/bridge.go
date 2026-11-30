@@ -81,6 +81,10 @@ func (b *Bridge) ensure(ctx context.Context) (*child.Child, *builtSchema, error)
 		return nil, nil, err
 	}
 	b.child = c
+	if err := checkIdentity(b.m, c.Schema); err != nil {
+		b.err = err
+		return nil, nil, err
+	}
 	built, err := build(ctx, c.Schema)
 	if err != nil {
 		b.err = fmt.Errorf("polybridge: the schema returned by GetSchema is invalid: %w", err)

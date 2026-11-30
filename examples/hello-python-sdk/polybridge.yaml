@@ -4,6 +4,7 @@ provider:
   version: 0.1.0
 runtime:
   command: ["uv", "run", "--frozen", "--quiet", "provider.py"]
+  cwd: .   # the example directory (default: Terraform's working directory)
   env:
     set:
       PYTHONUNBUFFERED: "1"

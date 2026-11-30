@@ -19,6 +19,9 @@ const EnvManifest = "POLYBRIDGE_MANIFEST"
 // FileName is the manifest file looked up next to the shim binary.
 const FileName = "polybridge.yaml"
 
+// APIVersion is the manifest format version.
+const APIVersion = "polybridge.dev/v1alpha1"
+
 const defaultStartTimeout = 30 * time.Second
 
 type Manifest struct {
@@ -34,18 +37,23 @@ type Manifest struct {
 
 type Provider struct {
 	Name    string `yaml:"name"`
-	Version string `yaml:"version"`
+	Version string `yaml:"version,omitempty"`
+	// Source is the provider's Terraform address, e.g.
+	// "polybridge.local/polybridge/hello". Only used for -debug reattach.
+	Source string `yaml:"source,omitempty"`
 }
 
 type Runtime struct {
-	Command      []string `yaml:"command"`
-	Cwd          string   `yaml:"cwd"`
-	Env          Env      `yaml:"env"`
-	StartTimeout string   `yaml:"startTimeout"`
+	Command []string `yaml:"command"`
+	// Cwd is where the child runs, relative to the manifest's directory.
+	// Empty: the shim's own working directory, which is Terraform's.
+	Cwd          string `yaml:"cwd,omitempty"`
+	Env          Env    `yaml:"env,omitempty"`
+	StartTimeout string `yaml:"startTimeout,omitempty"`
 }
 
 type Env struct {
-	Set map[string]string `yaml:"set"`
+	Set map[string]string `yaml:"set,omitempty"`
 }
 
 // Load finds the manifest for the shim binary at exePath:
@@ -89,7 +97,25 @@ func loadFile(path, source string) (*Manifest, error) {
 	return &m, nil
 }
 
+// Validate checks a manifest built in code, as `polybridge add` does.
+func (m *Manifest) Validate() error { return m.validate() }
+
+// Marshal returns m as YAML, with apiVersion filled in.
+func (m *Manifest) Marshal() ([]byte, error) {
+	out := *m
+	if out.APIVersion == "" {
+		out.APIVersion = APIVersion
+	}
+	return yaml.Marshal(&out)
+}
+
+// LoadFile reads the manifest at path.
+func LoadFile(path string) (*Manifest, error) { return loadFile(path, path) }
+
 func (m *Manifest) validate() error {
+	if m.APIVersion != "" && m.APIVersion != APIVersion {
+		return fmt.Errorf("apiVersion %q is not supported, use %q", m.APIVersion, APIVersion)
+	}
 	if len(m.Runtime.Command) == 0 {
 		return errors.New("runtime.command is required, e.g. [\"uv\", \"run\", \"provider.py\"]")
 	}
@@ -101,10 +127,10 @@ func (m *Manifest) validate() error {
 	return nil
 }
 
-// WorkDir is the directory the child runs in.
+// WorkDir is the directory the child runs in; "" means the shim's own.
 func (m *Manifest) WorkDir() string {
 	if m.Runtime.Cwd == "" {
-		return m.Dir
+		return ""
 	}
 	if filepath.IsAbs(m.Runtime.Cwd) {
 		return m.Runtime.Cwd

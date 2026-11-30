@@ -13,6 +13,9 @@ Write Terraform/OpenTofu providers in any language: a generic Go shim (`cmd/`, `
   up, and update the docs (`.docs/report.md` especially) so they reflect what was actually built and why.
 - **Python: uv and ruff.** Use `uv` for environments, dependencies, running and building (`uv run`, `uv add`,
   `uv sync`, `uv_build` backend), and `ruff` for linting and formatting. No pip, venv, poetry, black or flake8.
+- **Never write outside the repo.** No changes to the user's `~/.terraform.d`, `~/.terraformrc`, XDG dirs or other
+  global files. Tests and scripts sandbox `HOME` (as `scripts/e2e.sh` does) or use `--plugin-dir`; anything that
+  must hit real global paths runs in Docker.
 
 ## Layout
 
@@ -23,6 +26,7 @@ Write Terraform/OpenTofu providers in any language: a generic Go shim (`cmd/`, `
 
 - `make gen`: regenerate Go and Python stubs from the `.proto` (needs `buf`, `protoc-gen-go`, `protoc-gen-go-grpc`, `uv`)
 - `make lint test`: buf lint, go vet, gofmt, ruff; Go unit tests and SDK pytest
-- `make e2e`: full lifecycle for every example against real OpenTofu and Terraform (binaries in `.tools/bin` or on PATH).
+- `make e2e`: `polybridge sync` + `init`, then the full lifecycle for every example against real OpenTofu and Terraform
+  (binaries in `.tools/bin` or on PATH), with `HOME` sandboxed in `.build/`.
   One example: `scripts/e2e.sh tofu hello-python-sdk`
 - `make chaos`: SIGKILL the shim mid-plan and check the child process tree dies

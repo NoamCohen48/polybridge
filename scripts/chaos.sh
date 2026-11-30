@@ -10,11 +10,15 @@ EXAMPLE_NAME="${2:-hello-python}"
 ENGINE="$ROOT/.tools/bin/$ENGINE_NAME"
 [[ -x "$ENGINE" ]] || ENGINE="$(command -v "$ENGINE_NAME")"
 WORK="$ROOT/.build/e2e-$ENGINE_NAME-$EXAMPLE_NAME"
-SHIM_BIN="$ROOT/.build/dev/terraform-provider-hello"
+SHIM_BIN="$ROOT/.build/dev/polybridge"  # what the installed terraform-provider-hello links to
 [[ -d "$WORK" && -x "$SHIM_BIN" ]] || { echo "run scripts/e2e.sh $ENGINE_NAME $EXAMPLE_NAME first" >&2; exit 1; }
 
-export TF_CLI_CONFIG_FILE="$WORK/cli.tfrc"
-export POLYBRIDGE_MANIFEST="$ROOT/examples/$EXAMPLE_NAME/polybridge.yaml"
+# The sandbox e2e.sh installed the provider into (see there).
+UV_CACHE_DIR="$(uv cache dir)"; UV_PYTHON_INSTALL_DIR="$(uv python dir)"
+export UV_CACHE_DIR UV_PYTHON_INSTALL_DIR
+export HOME="$WORK/home" XDG_DATA_HOME="$WORK/home/.local/share" XDG_CONFIG_HOME="$WORK/home/.config" XDG_CACHE_HOME="$WORK/home/.cache"
+export CHECKPOINT_DISABLE=1
+unset TF_CLI_CONFIG_FILE TF_PLUGIN_CACHE_DIR POLYBRIDGE_MANIFEST POLYBRIDGE_PLUGIN_DIR
 
 # Processes whose executable is the shim binary.
 find_shim() {
