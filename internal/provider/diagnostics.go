@@ -7,8 +7,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"google.golang.org/grpc/status"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
-	"github.com/polybridge/polybridge/internal/child"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
+	"github.com/NoamCohen48/polybridge/internal/child"
 )
 
 // addDiagnostics converts provider diagnostics into framework diagnostics.

@@ -9,7 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
 )
 
 // TimeoutsName is the block the shim adds for resources that declare timeouts.

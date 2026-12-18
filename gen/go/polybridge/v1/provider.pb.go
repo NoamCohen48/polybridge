@@ -3609,7 +3609,7 @@ const file_polybridge_v1_provider_proto_rawDesc = "" +
 	"\x16ValidateProviderConfig\x12,.polybridge.v1.ValidateProviderConfigRequest\x1a-.polybridge.v1.ValidateProviderConfigResponse\x12u\n" +
 	"\x16ValidateResourceConfig\x12,.polybridge.v1.ValidateResourceConfigRequest\x1a-.polybridge.v1.ValidateResourceConfigResponse\x12{\n" +
 	"\x18ValidateDataSourceConfig\x12..polybridge.v1.ValidateDataSourceConfigRequest\x1a/.polybridge.v1.ValidateDataSourceConfigResponse\x12W\n" +
-	"\fPlanResource\x12\".polybridge.v1.PlanResourceRequest\x1a#.polybridge.v1.PlanResourceResponseBDZBgithub.com/polybridge/polybridge/gen/go/polybridge/v1;polybridgev1b\x06proto3"
+	"\fPlanResource\x12\".polybridge.v1.PlanResourceRequest\x1a#.polybridge.v1.PlanResourceResponseBEZCgithub.com/NoamCohen48/polybridge/gen/go/polybridge/v1;polybridgev1b\x06proto3"
 
 var (
 	file_polybridge_v1_provider_proto_rawDescOnce sync.Once

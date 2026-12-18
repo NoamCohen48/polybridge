@@ -6,8 +6,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
-	"github.com/polybridge/polybridge/internal/values"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
+	"github.com/NoamCohen48/polybridge/internal/values"
 )
 
 type polyDataSource struct {

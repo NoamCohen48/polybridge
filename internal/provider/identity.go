@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
-	"github.com/polybridge/polybridge/internal/child"
-	"github.com/polybridge/polybridge/internal/manifest"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
+	"github.com/NoamCohen48/polybridge/internal/child"
+	"github.com/NoamCohen48/polybridge/internal/manifest"
 )
 
 // checkIdentity fails when the child says it is a different provider, or a

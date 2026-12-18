@@ -17,8 +17,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
-	"github.com/polybridge/polybridge/internal/values"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
+	"github.com/NoamCohen48/polybridge/internal/values"
 )
 
 // parseDefault decodes an attribute's default_value against its type and

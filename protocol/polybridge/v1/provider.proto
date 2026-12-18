@@ -22,7 +22,7 @@ syntax = "proto3";
 
 package polybridge.v1;
 
-option go_package = "github.com/polybridge/polybridge/gen/go/polybridge/v1;polybridgev1";
+option go_package = "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1;polybridgev1";
 
 service ProviderService {
   // Returns the provider's schema. Called right after the provider starts and

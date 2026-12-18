@@ -11,10 +11,10 @@ import (
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
-	"github.com/polybridge/polybridge/internal/child"
-	"github.com/polybridge/polybridge/internal/manifest"
-	"github.com/polybridge/polybridge/internal/schema"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
+	"github.com/NoamCohen48/polybridge/internal/child"
+	"github.com/NoamCohen48/polybridge/internal/manifest"
+	"github.com/NoamCohen48/polybridge/internal/schema"
 )
 
 // Bridge owns the child process and the framework schemas built from its

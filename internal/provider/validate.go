@@ -11,10 +11,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
-	"github.com/polybridge/polybridge/internal/child"
-	"github.com/polybridge/polybridge/internal/schema"
-	"github.com/polybridge/polybridge/internal/values"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
+	"github.com/NoamCohen48/polybridge/internal/child"
+	"github.com/NoamCohen48/polybridge/internal/schema"
+	"github.com/NoamCohen48/polybridge/internal/values"
 )
 
 // Declarative config rules (schema.Rule) are enforced by the framework through

@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/polybridge/polybridge/internal/cli"
-	"github.com/polybridge/polybridge/internal/shim"
+	"github.com/NoamCohen48/polybridge/internal/cli"
+	"github.com/NoamCohen48/polybridge/internal/shim"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".

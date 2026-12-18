@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
-	"github.com/polybridge/polybridge/internal/manifest"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
+	"github.com/NoamCohen48/polybridge/internal/manifest"
 )
 
 func TestCheckIdentity(t *testing.T) {

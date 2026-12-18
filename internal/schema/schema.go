@@ -17,7 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
 )
 
 // AttrType maps a wire Type to a framework attribute type.

@@ -17,7 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
 )
 
 // category is what a validator kind can apply to.

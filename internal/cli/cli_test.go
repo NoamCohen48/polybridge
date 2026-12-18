@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/polybridge/polybridge/internal/manifest"
+	"github.com/NoamCohen48/polybridge/internal/manifest"
 )
 
 // sandbox points the plugin and config directories into a temp dir, so tests

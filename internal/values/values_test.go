@@ -7,7 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
 )
 
 var objType = tftypes.Object{AttributeTypes: map[string]tftypes.Type{

@@ -1,4 +1,4 @@
-module github.com/polybridge/polybridge
+module github.com/NoamCohen48/polybridge
 
 go 1.27.4
 

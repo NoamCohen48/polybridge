@@ -11,8 +11,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 
-	"github.com/polybridge/polybridge/internal/manifest"
-	"github.com/polybridge/polybridge/internal/provider"
+	"github.com/NoamCohen48/polybridge/internal/manifest"
+	"github.com/NoamCohen48/polybridge/internal/provider"
 )
 
 // Run serves the provider. argv0 is the path the engine started us with: for

@@ -30,9 +30,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/polybridge/polybridge/internal/child"
-	"github.com/polybridge/polybridge/internal/manifest"
-	"github.com/polybridge/polybridge/internal/provider"
+	"github.com/NoamCohen48/polybridge/internal/child"
+	"github.com/NoamCohen48/polybridge/internal/manifest"
+	"github.com/NoamCohen48/polybridge/internal/provider"
 )
 
 const (

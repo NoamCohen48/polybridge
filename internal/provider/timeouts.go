@@ -10,8 +10,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/polybridge/polybridge/internal/child"
-	"github.com/polybridge/polybridge/internal/schema"
+	"github.com/NoamCohen48/polybridge/internal/child"
+	"github.com/NoamCohen48/polybridge/internal/schema"
 )
 
 // The timeouts block is the shim's: providers never see it in values. strip

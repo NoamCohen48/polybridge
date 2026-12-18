@@ -13,7 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
-	pbv1 "github.com/polybridge/polybridge/gen/go/polybridge/v1"
+	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
 )
 
 // Rule is a compiled ConfigRule. It implements the framework's config
