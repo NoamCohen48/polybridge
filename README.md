@@ -94,8 +94,8 @@ doesn't change when the command, the machine, the platform or polybridge itself 
 turns the local plugin directory off, `add` prints the `filesystem_mirror` block to add.
 
 Download the CLI and Python artifacts from [GitHub Releases](https://github.com/NoamCohen48/polybridge/releases), or
-install the CLI with `go install github.com/NoamCohen48/polybridge/cmd/polybridge@latest`. See [the preview guide](docs/preview.md).
-Full guides: [`docs/`](docs/README.md).
+install the CLI with `go install github.com/NoamCohen48/polybridge/cmd/polybridge@latest`. See [Install](https://noamcohen48.github.io/polybridge/docs/install/).
+Full documentation: **[noamcohen48.github.io/polybridge](https://noamcohen48.github.io/polybridge/)** (source in [`site/`](site/)).
 
 ## How it works
 

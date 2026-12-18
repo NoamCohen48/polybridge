@@ -8,3 +8,7 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 trace.log
+node_modules/
+site/dist/
+site/.astro/
+.playwright-mcp/

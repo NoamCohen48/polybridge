@@ -1,6 +1,9 @@
-# Python SDK reference
+---
+title: Python SDK reference
+description: Models, attributes, validators, defaults, plan hooks, timeouts, private state and state upgrades.
+---
 
-`pip`/`uv` package: `polybridge` (in [`sdk/python`](../sdk/python)). Python 3.10+.
+`pip`/`uv` package: `polybridge` (in [`sdk/python`](https://github.com/NoamCohen48/polybridge/tree/main/sdk/python)). Python 3.10+.
 
 ```python
 from polybridge import (Context, DataSource, Model, NotFound, Provider, ProviderError,
@@ -31,7 +34,7 @@ def main():
   `hello_file`.
 - **`config=`:** a `Model` for the `provider "hello" { … }` block.
 - **`version=`:** defaults to the version of the installed package containing your module. See
-  [Writing a provider](writing-providers.md#the-version).
+  [Writing a provider](../writing-providers/#the-version).
 - **`ctx`:** attributes you set on `ctx` in `configure` (`ctx.client`) are there in every later call.
   `ctx.config` is the configuration model.
 

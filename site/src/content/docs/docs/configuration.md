@@ -1,4 +1,7 @@
-# Configuration files
+---
+title: Configuration files
+description: Reference for polybridge.yaml and polybridge.providers.yaml.
+---
 
 ## `polybridge.yaml`
 
@@ -7,7 +10,7 @@ Describes how to run one provider. You meet it in three places:
 - **Written by `polybridge add`** under `~/.config/polybridge/providers/<host>/<namespace>/<name>/<version>.yaml`.
   It's yours to read; to change it, run `add` again.
 - **In a provider's repository**, so its author and contributors can install a checkout with
-  `polybridge add --from polybridge.yaml`. See [`examples/hello-python-sdk`](../examples/hello-python-sdk/polybridge.yaml).
+  `polybridge add --from polybridge.yaml`. See [`examples/hello-python-sdk`](https://github.com/NoamCohen48/polybridge/blob/main/examples/hello-python-sdk/polybridge.yaml).
 - **Next to a provider binary**, or named by `$POLYBRIDGE_MANIFEST`, which the shim reads before the store. This is
   for development and debugging.
 

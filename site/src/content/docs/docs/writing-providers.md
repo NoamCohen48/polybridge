@@ -1,7 +1,10 @@
-# Writing a provider (Python)
+---
+title: Writing a provider
+description: Structure, test, version and publish a provider written with the Python SDK.
+---
 
 This guide covers a provider's whole life: project setup, the development loop, testing, and publishing. For
-every SDK feature, see the [Python SDK reference](python-sdk.md).
+every SDK feature, see the [Python SDK reference](../python-sdk/).
 
 ## Project layout
 
@@ -148,7 +151,7 @@ terraform plan -detailed-exitcode      # 0: no changes after apply
 terraform destroy -auto-approve
 ```
 
-The PolyBridge repo's [`scripts/e2e.sh`](../scripts/e2e.sh) does this at length: updates, drift, replacement,
+The PolyBridge repo's [`scripts/e2e.sh`](https://github.com/NoamCohen48/polybridge/blob/main/scripts/e2e.sh) does this at length: updates, drift, replacement,
 import, validation, timeouts, on both Terraform and OpenTofu.
 
 ## Publishing
@@ -186,5 +189,5 @@ Release checklist:
 
 ## Next
 
-- [Python SDK reference](python-sdk.md)
-- [How it works](how-it-works.md): what runs when, and where errors come from
+- [Python SDK reference](../python-sdk/)
+- [How it works](../how-it-works/): what runs when, and where errors come from

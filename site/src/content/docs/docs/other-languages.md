@@ -1,12 +1,15 @@
-# Writing a provider in another language
+---
+title: Other languages
+description: Write a provider in any language by implementing the PolyBridge gRPC protocol directly.
+---
 
 Only Python has an SDK so far, but any language with gRPC works. Generate server stubs from
-[`protocol/polybridge/v1/provider.proto`](../protocol/polybridge/v1/provider.proto) with your language's usual
+[`protocol/polybridge/v1/provider.proto`](https://github.com/NoamCohen48/polybridge/blob/main/protocol/polybridge/v1/provider.proto) with your language's usual
 `protoc` plugin or binding generator and implement `ProviderService`.
 
-- [Tiny TypeScript provider](../examples/hello-typescript/README.md) implements one read-only data source using
+- [Tiny TypeScript provider](https://github.com/NoamCohen48/polybridge/blob/main/examples/hello-typescript/README.md) implements one read-only data source using
   generated TypeScript bindings and Node gRPC.
-- [Raw Python provider](../examples/hello-python/provider.py) implements managed resources and data sources
+- [Raw Python provider](https://github.com/NoamCohen48/polybridge/blob/main/examples/hello-python/provider.py) implements managed resources and data sources
   using generated Python stubs.
 
 ## The contract
@@ -109,4 +112,4 @@ or provider configuration, so the handler should be a repeatable transformation 
 | Plan hook | `ResourceSchema.custom_plan = true`, then answer `PlanResource` with the planned value, unknown paths and extra `requires_replace` paths |
 
 The `.proto` file documents every field. For how each is used, see the matching section of the
-[Python SDK reference](python-sdk.md).
+[Python SDK reference](../python-sdk/).

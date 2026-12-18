@@ -19,6 +19,8 @@ Write Terraform/OpenTofu providers in any language: a generic Go shim (`cmd/`, `
 
 ## Layout
 
+- `site/`: the docs site (Astro + Starlight), deployed to GitHub Pages. User docs live in
+  `site/src/content/docs/docs/`; there is no separate `docs/` folder. `make site` builds it.
 - `sdk/python`: the Python SDK. `examples/hello-python-sdk` uses it; `examples/hello-python` is the same provider on
   raw stubs. Both must keep passing the same `scripts/e2e.sh` scenario.
 

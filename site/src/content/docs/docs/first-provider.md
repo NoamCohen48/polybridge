@@ -1,4 +1,7 @@
-# Getting started
+---
+title: Your first provider
+description: Write a Python provider with one resource, register it with polybridge, and apply it with Terraform.
+---
 
 You'll write a small provider with one resource, `hello_file`, install it, and apply it with Terraform or
 OpenTofu.
@@ -156,11 +159,11 @@ polybridge add hello --cwd ../hello-provider -- uv run hello-provider
 ```
 
 `uv run` uses the project's own environment and always runs the current code. That's the usual setup while
-developing. See [Writing a provider](writing-providers.md#the-development-loop).
+developing. See [Writing a provider](../writing-providers/#the-development-loop).
 
 ## Next
 
-- [Writing a provider](writing-providers.md): project layout, testing, publishing to PyPI.
-- [Python SDK reference](python-sdk.md): validators, defaults, nested attributes, data sources, the plan hook,
+- [Writing a provider](../writing-providers/): project layout, testing, publishing to PyPI.
+- [Python SDK reference](../python-sdk/): validators, defaults, nested attributes, data sources, the plan hook,
   timeouts, private state.
-- [Using providers](using-providers.md): teams, CI, pinning versions.
+- [Using providers](../using-providers/): teams, CI, pinning versions.

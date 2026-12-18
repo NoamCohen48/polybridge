@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 export PATH := $(HOME)/go/bin:$(PATH)
 
-.PHONY: all gen gen-go gen-python lint lint-go lint-python build preview preview-cli preview-python test test-go test-python fuzz e2e chaos check clean
+.PHONY: all gen gen-go gen-python lint lint-go lint-python build site preview preview-cli preview-python test test-go test-python fuzz e2e chaos check clean
 
 PREVIEW_VERSION ?= 0.1.0
 PREVIEW_DIR = $(CURDIR)/.build/preview/$(PREVIEW_VERSION)
@@ -41,6 +41,10 @@ lint-python:
 ## Build polybridge (CLI and shim in one binary)
 build:
 	go build -o .build/polybridge ./cmd/polybridge
+
+## Build the docs site into site/dist (Astro + Starlight; needs npm)
+site:
+	cd site && npm ci && npm run build
 
 ## Build a preview CLI archive and both Python distributions
 preview: preview-cli preview-python

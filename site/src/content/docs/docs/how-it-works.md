@@ -1,4 +1,7 @@
-# How it works
+---
+title: How it works
+description: What happens when Terraform runs a PolyBridge provider, and how to fix common problems.
+---
 
 ```
 terraform plan
@@ -50,7 +53,7 @@ authors see this after bumping `version`: run `polybridge add` again.
 **`Failed to query available provider packages` … `polybridge.local` during `terraform init`**
 Terraform isn't looking in `~/.terraform.d/plugins`. Either the provider isn't installed (`polybridge list`), or
 your CLI configuration has a `provider_installation` block. Add the `filesystem_mirror` block that `add` prints
-(see [Using providers](using-providers.md#where-things-go)).
+(see [Using providers](../using-providers/#where-things-go)).
 
 **The plugin fails to start, with `polybridge: not found` in the log**
 Terraform can't find `polybridge` on its `PATH`. Put it there, or set `POLYBRIDGE_BIN=/full/path/to/polybridge` in

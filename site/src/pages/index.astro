@@ -1,0 +1,247 @@
+---
+import { Code } from "astro:components";
+import "@fontsource-variable/bricolage-grotesque";
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/500.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "../styles/tokens.css";
+import "../styles/landing.css";
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const docs = (slug: string) => `${base}/docs/${slug}/`;
+const repo = "https://github.com/NoamCohen48/polybridge";
+
+const hcl = `resource "hello_file" "greeting" {
+  path    = "greeting.txt"
+  content = "hello from python\\n"
+}`;
+
+const python = `@app.resource("file")
+class File(Resource):
+    path: str = attr(requires_replace=True)
+    content: str
+    id: str = attr(computed=True)
+
+    def create(self, ctx):
+        Path(self.path).write_text(self.content)
+        self.id = str(Path(self.path).resolve())
+        return self
+
+    def read(self, ctx):
+        if not Path(self.id).is_file():
+            raise NotFound()
+        self.content = Path(self.id).read_text()
+        return self`;
+
+const typescript = `const handlers = {
+  CreateResource({ request }, reply) {
+    const { path, content } = parse(request.planned);
+    writeFileSync(path, content);
+    reply(null, { state: json({ path, content, id: path }) });
+  },
+
+  ReadResource({ request }, reply) {
+    const state = parse(request.state);
+    if (!existsSync(state.id)) return reply(null, { not_found: true });
+    reply(null, {
+      state: json({ ...state, content: readFileSync(state.id, "utf8") }),
+    });
+  },
+};`;
+
+const author = `# in your provider's checkout
+polybridge add hello --cwd "$PWD" -- uv run hello-provider
+terraform apply`;
+
+const user = `# polybridge.providers.yaml
+providers:
+  hello:
+    command: ["uvx", "hello-provider==0.1.0"]
+
+polybridge init
+terraform apply`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PolyBridge</title>
+    <meta
+      name="description"
+      content="Write Terraform and OpenTofu providers in Python, TypeScript or any language with gRPC."
+    />
+    <link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
+    <script is:inline>
+      try {
+        const t = localStorage.getItem("starlight-theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="nav">
+      <a class="wordmark" href={`${base}/`}>PolyBridge</a>
+      <nav aria-label="Main">
+        <a href={docs("introduction")}>Docs</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <h1>Terraform providers, in the language you already write.</h1>
+        <div class="hero-copy">
+          <p class="lede">
+            PolyBridge runs your provider as an ordinary process and speaks Terraform's plugin protocol for it.
+          </p>
+          <div class="ctas">
+            <a class="btn primary" href={docs("first-provider")}>Write a provider</a>
+            <a class="btn secondary" href={docs("using-providers")}>Use a provider</a>
+          </div>
+        </div>
+
+        <figure class="bridge" aria-label="A Terraform resource and the provider code that implements it">
+          <div class="pane">
+            <div class="pane-head"><span>main.tf</span></div>
+            <Code code={hcl} lang="hcl" theme="github-dark-dimmed" />
+          </div>
+
+          <div class="span" aria-hidden="true">
+            <svg viewBox="0 0 40 72" preserveAspectRatio="none">
+              <path class="span-line" d="M20 0 V72" />
+            </svg>
+            <span class="span-label">polybridge</span>
+          </div>
+
+          <div class="pane" data-tabs>
+            <div class="pane-head" role="tablist" aria-label="Provider language">
+              <button role="tab" id="tab-py" aria-controls="code-py" aria-selected="true">Python SDK</button>
+              <button role="tab" id="tab-ts" aria-controls="code-ts" aria-selected="false" tabindex="-1">
+                TypeScript
+              </button>
+            </div>
+            <div role="tabpanel" id="code-py" aria-labelledby="tab-py">
+              <Code code={python} lang="python" theme="github-dark-dimmed" />
+            </div>
+            <div role="tabpanel" id="code-ts" aria-labelledby="tab-ts" hidden>
+              <Code code={typescript} lang="ts" theme="github-dark-dimmed" />
+            </div>
+          </div>
+        </figure>
+      </section>
+
+      <section class="run" aria-labelledby="run-title">
+        <h2 id="run-title">What happens on terraform plan</h2>
+        <ol class="pipeline">
+          <li>
+            <h3>Terraform or OpenTofu</h3>
+            <p>Starts the provider plugin it found during init, exactly as it would for a Go provider.</p>
+          </li>
+          <li>
+            <h3>polybridge</h3>
+            <p>Answers as that plugin. It starts the command you registered and checks the version it reports.</p>
+          </li>
+          <li>
+            <h3>Your provider</h3>
+            <p>Serves gRPC on a Unix socket. It declares its schema at runtime and handles each operation.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="tracks" aria-label="Two ways to use PolyBridge">
+        <article>
+          <h2>If you write providers</h2>
+          <p>
+            Declare resources as typed classes and implement create, read, update and delete. Publish an ordinary
+            package. There is no plugin to compile and nothing to upload to a registry.
+          </p>
+          <Code code={author} lang="bash" theme="github-dark-dimmed" />
+          <a class="more" href={docs("writing-providers")}>Read the author guide</a>
+        </article>
+        <article>
+          <h2>If you use providers</h2>
+          <p>
+            You choose how each provider runs on your machine: <code>uvx</code>, your own interpreter or anything
+            else. Check the list into your project and every teammate and CI job gets the same setup.
+          </p>
+          <Code code={user} lang="bash" theme="github-dark-dimmed" />
+          <a class="more" href={docs("using-providers")}>Read the user guide</a>
+        </article>
+      </section>
+
+      <section class="handles" aria-labelledby="handles-title">
+        <h2 id="handles-title">You write the API calls. polybridge handles Terraform.</h2>
+        <div class="groups">
+          <div>
+            <h3>Schema</h3>
+            <ul>
+              <li>Typed and nested attributes, declared at runtime</li>
+              <li>Validators and cross-field rules, checked before your code runs</li>
+              <li>Defaults shown in the plan</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Planning</h3>
+            <ul>
+              <li>Replace-on-change and stable computed values</li>
+              <li>Unknown values handled for you</li>
+              <li>An optional plan hook for custom diffs</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Lifecycle</h3>
+            <ul>
+              <li>Import, drift detection and private state</li>
+              <li>Per-operation timeouts</li>
+              <li>State upgrades when your schema changes</li>
+              <li>Your process tree cleaned up, even on a crash</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="languages">
+        <p>
+          Tested on every change with the Python SDK, raw Python gRPC stubs and TypeScript. Any language with a gRPC
+          server can implement the protocol.
+        </p>
+        <a class="btn secondary" href={docs("other-languages")}>See the protocol</a>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <span>PolyBridge is open source under the Apache 2.0 license.</span>
+      <nav aria-label="Footer">
+        <a href={docs("introduction")}>Docs</a>
+        <a href={`${repo}/releases`}>Releases</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </footer>
+
+    <script>
+      const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-tabs] [role=tab]"));
+      const select = (tab: HTMLButtonElement) => {
+        for (const t of tabs) {
+          const on = t === tab;
+          t.setAttribute("aria-selected", String(on));
+          t.tabIndex = on ? 0 : -1;
+          document.getElementById(t.getAttribute("aria-controls")!)!.hidden = !on;
+        }
+        tab.focus();
+      };
+      tabs.forEach((tab, i) => {
+        tab.addEventListener("click", () => select(tab));
+        tab.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            select(tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]);
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

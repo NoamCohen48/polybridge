@@ -1,0 +1,42 @@
+/* PolyBridge design tokens, shared by the landing page and the Starlight docs.
+   Cool paper, deep ink, one cobalt accent. */
+:root {
+  --pb-paper: #f4f6f8;
+  --pb-surface: #ffffff;
+  --pb-ink: #13202b;
+  --pb-muted: #4a5866;
+  --pb-rule: #d5dce3;
+  --pb-accent: #2346c9;
+  --pb-accent-soft: #e3e9fb;
+  --pb-code-bg: #1b2530;
+  --pb-code-ink: #d7dee6;
+  --pb-font-display: "Bricolage Grotesque Variable", "IBM Plex Sans", system-ui, sans-serif;
+  --pb-font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --pb-font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --pb-radius: 10px;
+}
+
+:root[data-theme="dark"] {
+  --pb-paper: #0f161d;
+  --pb-surface: #16202a;
+  --pb-ink: #e4e9ee;
+  --pb-muted: #9aa7b4;
+  --pb-rule: #263341;
+  --pb-accent: #8ea6ff;
+  --pb-accent-soft: #1c2950;
+  --pb-code-bg: #0b1117;
+  --pb-code-ink: #d7dee6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --pb-paper: #0f161d;
+    --pb-surface: #16202a;
+    --pb-ink: #e4e9ee;
+    --pb-muted: #9aa7b4;
+    --pb-rule: #263341;
+    --pb-accent: #8ea6ff;
+    --pb-accent-soft: #1c2950;
+    --pb-code-bg: #0b1117;
+  }
+}

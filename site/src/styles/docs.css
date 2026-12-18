@@ -1,0 +1,49 @@
+/* Map the PolyBridge tokens onto Starlight's theme variables. */
+:root,
+::backdrop {
+  --sl-font: var(--pb-font-body);
+  --sl-font-mono: var(--pb-font-mono);
+  --sl-color-accent-low: #dfe6fb;
+  --sl-color-accent: #2346c9;
+  --sl-color-accent-high: #16307f;
+  --sl-color-white: #13202b;
+  --sl-color-gray-1: #1f2d3a;
+  --sl-color-gray-2: #33424f;
+  --sl-color-gray-3: #4a5866;
+  --sl-color-gray-4: #7d8a97;
+  --sl-color-gray-5: #c4ccd4;
+  --sl-color-gray-6: #e6eaee;
+  --sl-color-gray-7: #f4f6f8;
+  --sl-color-black: #fbfcfd;
+}
+
+:root[data-theme="dark"],
+[data-theme="dark"] ::backdrop {
+  --sl-color-accent-low: #1c2950;
+  --sl-color-accent: #8ea6ff;
+  --sl-color-accent-high: #d3ddff;
+  --sl-color-white: #f2f5f8;
+  --sl-color-gray-1: #e4e9ee;
+  --sl-color-gray-2: #c3ccd5;
+  --sl-color-gray-3: #9aa7b4;
+  --sl-color-gray-4: #66737f;
+  --sl-color-gray-5: #34414d;
+  --sl-color-gray-6: #1d2833;
+  --sl-color-gray-7: #151e27;
+  --sl-color-black: #0f161d;
+}
+
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+.sl-markdown-content h3,
+h1#_top {
+  font-family: var(--pb-font-display);
+  letter-spacing: -0.015em;
+  font-weight: 650;
+}
+
+.site-title {
+  font-family: var(--pb-font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}

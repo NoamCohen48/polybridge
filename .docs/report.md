@@ -700,3 +700,12 @@ GOARCH) and `preview-python`.
 The TypeScript example gained a managed resource, `greeting_file`, on the same raw stubs. Its e2e covers
 create, update, drift detection, recreation after an out-of-band delete, and destroy on both engines, so
 the full resource lifecycle is now proven in a second language.
+
+### 2026-12-18: docs site
+
+User docs moved from `docs/` into an Astro + Starlight site under `site/`, deployed to GitHub Pages at
+noamcohen48.github.io/polybridge by `.github/workflows/site.yml` (builds on every change to `site/`, deploys
+from `main`). The landing page is a custom Astro page with two tracks, provider authors and end users; the
+docs sidebar follows the same split. Design tokens (cool paper, ink, one cobalt accent; Bricolage Grotesque,
+IBM Plex Sans and Mono) live in `site/src/styles/tokens.css` and are shared with the Starlight theme. One
+source for the docs avoids drift: there is no `docs/` folder any more.

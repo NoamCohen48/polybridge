@@ -1,4 +1,7 @@
-# Linux preview
+---
+title: Install
+description: Download the polybridge CLI and the Python packages, then run the example provider on Terraform or OpenTofu.
+---
 
 The preview includes the PolyBridge CLI, the Python SDK and the `hello` example provider.
 Consumers need the artifacts, Python 3.11 or newer, uv and Terraform or OpenTofu.
@@ -68,13 +71,13 @@ terraform destroy
 
 With OpenTofu, use `polybridge init --engine tofu`, `tofu apply` and `tofu destroy`.
 The launchers and runtime settings go into your usual local PolyBridge locations.
-See [Using providers](using-providers.md#where-things-go) for paths and overrides.
+See [Using providers](../using-providers/#where-things-go) for paths and overrides.
 
 ## Cutting a release
 
 1. Set the same version in `sdk/python/pyproject.toml` and `examples/hello-python-sdk/pyproject.toml`.
 2. Commit, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
 
-[The release workflow](../.github/workflows/release.yml) reruns the full CI suite, fails if the tag doesn't
+[The release workflow](https://github.com/NoamCohen48/polybridge/blob/main/.github/workflows/release.yml) reruns the full CI suite, fails if the tag doesn't
 match the package versions, builds the artifacts and publishes a GitHub Release. Versions starting with `0.`
 or with a suffix such as `-rc1` are marked as pre-releases.

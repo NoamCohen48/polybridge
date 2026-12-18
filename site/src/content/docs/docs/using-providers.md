@@ -1,11 +1,14 @@
-# Using providers
+---
+title: Using providers
+description: Install a provider someone else wrote, choose how it runs, and set it up for a team or CI.
+---
 
 This page is for people who use a PolyBridge provider in their Terraform or OpenTofu configuration. You don't
 need to know the language it's written in. You do pick a command that can run it on your machine.
 
 ## One-time setup
 
-Put the `polybridge` binary on your `PATH` (see [Getting started](getting-started.md#1-build-the-polybridge-binary)).
+Put the `polybridge` binary on your `PATH` (see [Getting started](../first-provider/#1-install-the-polybridge-binary)).
 Terraform runs every PolyBridge provider through it, so it must be on the `PATH` that Terraform sees too, including
 in CI. If it can't be, set `POLYBRIDGE_BIN=/full/path/to/polybridge` in Terraform's environment.
 
@@ -149,4 +152,4 @@ configuration mean what you'd expect. `--cwd DIR` runs it somewhere else, e.g. i
 
 ## Problems?
 
-See [Troubleshooting](how-it-works.md#troubleshooting).
+See [Troubleshooting](../how-it-works/#troubleshooting).

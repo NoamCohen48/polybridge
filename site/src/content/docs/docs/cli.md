@@ -1,4 +1,7 @@
-# CLI reference
+---
+title: CLI reference
+description: Every polybridge command and flag.
+---
 
 ```
 polybridge add [NAME] [flags] -- COMMAND [ARGS...]
@@ -30,7 +33,7 @@ What it does:
    instead of during a plan. It waits up to 5 minutes, enough for a first `uvx` download.
 2. Fails if the provider reports a different name than `NAME`, or a different version than `--version`.
 3. Writes the launcher Terraform will run into the plugin directory, and the command into polybridge's config
-   directory (see [Where things go](using-providers.md#where-things-go)). Running `add` again for the same name
+   directory (see [Where things go](../using-providers/#where-things-go)). Running `add` again for the same name
    and version replaces the earlier install.
 4. Prints the `required_providers` entry to use, plus a warning if `polybridge` isn't on your `PATH` or your CLI
    configuration hides the plugin directory.
@@ -42,7 +45,7 @@ What it does:
 | `--cwd DIR` | Directory the provider runs in. Default: Terraform's working directory |
 | `--env KEY=VALUE` | Environment variable for the provider; repeatable. Terraform's own environment is passed on too |
 | `--start-timeout D` | How long the shim waits for the provider to start in each Terraform run (default `30s`) |
-| `--from FILE` | Take the command, `cwd`, `env`, name and version from a [`polybridge.yaml`](files.md#polybridgeyaml). Other flags override it |
+| `--from FILE` | Take the command, `cwd`, `env`, name and version from a [`polybridge.yaml`](../configuration/#polybridgeyaml). Other flags override it |
 | `--no-check` | Don't start the provider. Needs `NAME` and `--version` |
 | `--copy` | Copy the `polybridge` binary instead of writing a launcher script. Default on Windows. A copy doesn't follow polybridge upgrades, and its hash in the lock file changes with every polybridge build |
 | `--plugin-dir DIR` | Install somewhere else (default `$POLYBRIDGE_PLUGIN_DIR`, else `~/.terraform.d/plugins`) |
@@ -77,7 +80,7 @@ polybridge sync                          # reads ./polybridge.providers.yaml
 polybridge sync --file infra/providers.yaml
 ```
 
-Runs `add` for every provider in a [`polybridge.providers.yaml`](files.md#polybridgeprovidersyaml). It stops at
+Runs `add` for every provider in a [`polybridge.providers.yaml`](../configuration/#polybridgeprovidersyaml). It stops at
 the first one that fails. It doesn't remove providers that aren't listed, because other projects on the machine
 may use them. Takes `--no-check`, `--copy`, `--plugin-dir`, `--host` and `--namespace` as `add` does.
 
@@ -103,4 +106,4 @@ If provider setup fails, initialization stops before the engine runs.
 | `POLYBRIDGE_MANIFEST` | shim | Use this `polybridge.yaml` for every provider (debugging) |
 | `TF_CLI_CONFIG_FILE` | CLI | Checked for a `provider_installation` block that hides the plugin directory |
 
-The shim also sets variables for the provider process. See [Other languages](other-languages.md#the-contract).
+The shim also sets variables for the provider process. See [Other languages](../other-languages/#the-contract).
