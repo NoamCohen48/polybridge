@@ -1,0 +1,64 @@
+name: Release
+
+# Push a tag such as v0.1.0 to publish a GitHub Release with the Linux CLI
+# archives, the Python SDK and example provider distributions, and SHA256SUMS.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Build and publish
+    needs: ci
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.14'
+          python-version: '3.12'
+      - name: Check the tag matches the package versions
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          for f in sdk/python/pyproject.toml examples/hello-python-sdk/pyproject.toml; do
+            got="$(sed -n 's/^version = "\(.*\)"/\1/p' "$f" | head -n 1)"
+            if [[ "$got" != "$version" ]]; then
+              echo "::error file=$f::version is $got but the tag is $TAG"
+              exit 1
+            fi
+          done
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build artifacts
+        run: |
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH="$arch" make preview-cli PREVIEW_VERSION="$VERSION"
+          done
+          make preview-python PREVIEW_VERSION="$VERSION"
+          cd ".build/preview/$VERSION"
+          rm -rf bin
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=()
+          [[ "$VERSION" == 0.* || "$VERSION" == *-* ]] && prerelease=(--prerelease)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "PolyBridge $VERSION" "${prerelease[@]}" ".build/preview/$VERSION"/*

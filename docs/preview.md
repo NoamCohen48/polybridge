@@ -3,16 +3,18 @@
 The preview includes the PolyBridge CLI, the Python SDK and the `hello` example provider.
 Consumers need the artifacts, Python 3.11 or newer, uv and Terraform or OpenTofu.
 
-## Build the artifacts
+## Get the artifacts
 
-From the PolyBridge checkout, run `make preview`. The output in `.build/preview/0.1.0/` includes:
+Download them from [GitHub Releases](https://github.com/NoamCohen48/polybridge/releases). Each release has:
 
-- `polybridge_0.1.0_linux_amd64.tar.gz` on Linux x86-64, with the CLI for that platform.
-- `polybridge-0.1.0-py3-none-any.whl` and its source distribution.
-- `hello_provider_sdk-0.1.0-py3-none-any.whl` and its source distribution.
+- `polybridge_<version>_linux_amd64.tar.gz` and `polybridge_<version>_linux_arm64.tar.gz`, with the CLI.
+- `polybridge-<version>-py3-none-any.whl` (the Python SDK) and its source distribution.
+- `hello_provider_sdk-<version>-py3-none-any.whl` (the example provider) and its source distribution.
+- `SHA256SUMS`. Check downloads with `sha256sum --check --ignore-missing SHA256SUMS`.
 
-Share the archive and both wheels with the consumer. The SDK wheel can also be installed into a provider
-author's environment, for example with `uv add /path/to/polybridge-0.1.0-py3-none-any.whl` for local development.
+To build the same files from a checkout, run `make preview`. They land in `.build/preview/0.1.0/`.
+
+The SDK wheel can also be installed into a provider author's environment, for example with `uv add /path/to/polybridge-0.1.0-py3-none-any.whl` for local development.
 The wheels still use Python package dependencies such as gRPC and Protobuf from your package index.
 
 ## Install and run the example
@@ -67,3 +69,12 @@ terraform destroy
 With OpenTofu, use `polybridge init --engine tofu`, `tofu apply` and `tofu destroy`.
 The launchers and runtime settings go into your usual local PolyBridge locations.
 See [Using providers](using-providers.md#where-things-go) for paths and overrides.
+
+## Cutting a release
+
+1. Set the same version in `sdk/python/pyproject.toml` and `examples/hello-python-sdk/pyproject.toml`.
+2. Commit, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+
+[The release workflow](../.github/workflows/release.yml) reruns the full CI suite, fails if the tag doesn't
+match the package versions, builds the artifacts and publishes a GitHub Release. Versions starting with `0.`
+or with a suffix such as `-rc1` are marked as pre-releases.

@@ -249,7 +249,7 @@ the process group). `Pdeathsig` covers SIGKILL of the shim on Linux.
 2. Is "polybridge" available on GitHub, PyPI, npm and the registries?
 3. Expose Terraform private state to SDK authors in v1?
 4. One child per shim process versus a pool for CPU-heavy Python providers?
-5. Go module path and GitHub org. The spike uses `github.com/polybridge/polybridge` as a placeholder.
+5. ~~Go module path and GitHub org.~~ Resolved: `github.com/NoamCohen48/polybridge`.
 
 ---
 
@@ -686,3 +686,16 @@ source and the SIGKILL orphan test. `make e2e` takes `ENGINES=` and `make chaos`
 `CHAOS_ENGINE=` so each job tests exactly one engine. Tool versions are pinned to the ones verified
 locally. The repo has no remote yet, so the workflow has only been exercised through the same make
 targets on a local machine.
+
+### 2026-12-18: public repo, releases, TypeScript resource
+
+The repo is public at github.com/NoamCohen48/polybridge, and the Go module path now matches it, so
+`go install github.com/NoamCohen48/polybridge/cmd/polybridge@latest` works. Pushing a `v*` tag runs
+`.github/workflows/release.yml`: the full CI suite (reused through `workflow_call`), a check that the tag
+matches both pyproject versions, then a GitHub Release with linux amd64/arm64 CLI archives, the SDK and
+example distributions, and SHA256SUMS. `make preview` is split into `preview-cli` (cross-compiles with
+GOARCH) and `preview-python`.
+
+The TypeScript example gained a managed resource, `greeting_file`, on the same raw stubs. Its e2e covers
+create, update, drift detection, recreation after an out-of-band delete, and destroy on both engines, so
+the full resource lifecycle is now proven in a second language.

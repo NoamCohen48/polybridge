@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 export PATH := $(HOME)/go/bin:$(PATH)
 
-.PHONY: all gen gen-go gen-python lint lint-go lint-python build preview test test-go test-python fuzz e2e chaos check clean
+.PHONY: all gen gen-go gen-python lint lint-go lint-python build preview preview-cli preview-python test test-go test-python fuzz e2e chaos check clean
 
 PREVIEW_VERSION ?= 0.1.0
 PREVIEW_DIR = $(CURDIR)/.build/preview/$(PREVIEW_VERSION)
@@ -43,10 +43,17 @@ build:
 	go build -o .build/polybridge ./cmd/polybridge
 
 ## Build a preview CLI archive and both Python distributions
-preview:
-	mkdir -p "$(PREVIEW_DIR)/bin"
-	go build -trimpath -ldflags "-X main.version=$(PREVIEW_VERSION)" -o "$(PREVIEW_DIR)/bin/polybridge" ./cmd/polybridge
-	tar -czf "$(PREVIEW_DIR)/polybridge_$(PREVIEW_VERSION)_$(PREVIEW_PLATFORM).tar.gz" -C "$(PREVIEW_DIR)/bin" polybridge -C "$(CURDIR)" LICENSE
+preview: preview-cli preview-python
+
+## CLI archive for the current GOOS/GOARCH (cross-compile with GOARCH=arm64 make preview-cli)
+preview-cli:
+	mkdir -p "$(PREVIEW_DIR)/bin/$(PREVIEW_PLATFORM)"
+	CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$(PREVIEW_VERSION)" \
+	  -o "$(PREVIEW_DIR)/bin/$(PREVIEW_PLATFORM)/polybridge" ./cmd/polybridge
+	tar -czf "$(PREVIEW_DIR)/polybridge_$(PREVIEW_VERSION)_$(PREVIEW_PLATFORM).tar.gz" \
+	  -C "$(PREVIEW_DIR)/bin/$(PREVIEW_PLATFORM)" polybridge -C "$(CURDIR)" LICENSE
+
+preview-python:
 	uv build --no-create-gitignore --out-dir "$(PREVIEW_DIR)" sdk/python
 	uv build --no-create-gitignore --out-dir "$(PREVIEW_DIR)" examples/hello-python-sdk
 

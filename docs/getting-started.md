@@ -3,15 +3,23 @@
 You'll write a small provider with one resource, `hello_file`, install it, and apply it with Terraform or
 OpenTofu.
 
-**You need:** Go 1.27+, [uv](https://docs.astral.sh/uv/), and `terraform` or `tofu`.
+**You need:** [uv](https://docs.astral.sh/uv/), `terraform` or `tofu`, and Go 1.27+ if you install with `go install`.
 
-## 1. Build the `polybridge` binary
+## 1. Install the `polybridge` binary
+
+Download the Linux archive for your machine from
+[GitHub Releases](https://github.com/NoamCohen48/polybridge/releases) and put `polybridge` on your `PATH`, or
+install it with Go:
 
 ```bash
-git clone <polybridge repo> polybridge
-cd polybridge
-go build -o ~/.local/bin/polybridge ./cmd/polybridge   # any directory on your PATH
+go install github.com/NoamCohen48/polybridge/cmd/polybridge@latest   # lands in $(go env GOPATH)/bin
 polybridge version
+```
+
+The SDK isn't on PyPI yet, so you also need a checkout for step 2:
+
+```bash
+git clone https://github.com/NoamCohen48/polybridge.git
 ```
 
 This one binary is both the CLI and the shim that Terraform runs. Terraform finds it through `PATH`, so it must be

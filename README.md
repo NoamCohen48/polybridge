@@ -1,5 +1,8 @@
 # PolyBridge
 
+[![CI](https://github.com/NoamCohen48/polybridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NoamCohen48/polybridge/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
 **Write Terraform / OpenTofu providers in any language.**
 
 PolyBridge is a generic Go provider (the *shim*) that starts your code as a child process and talks to it over a
@@ -90,7 +93,8 @@ doesn't change when the command, the machine, the platform or polybridge itself 
 `$POLYBRIDGE_PLUGIN_DIR`) installs elsewhere. If your CLI config has its own `provider_installation` block, which
 turns the local plugin directory off, `add` prints the `filesystem_mirror` block to add.
 
-Build and try the CLI and Python release artifacts with [the preview guide](docs/preview.md).
+Download the CLI and Python artifacts from [GitHub Releases](https://github.com/NoamCohen48/polybridge/releases), or
+install the CLI with `go install github.com/NoamCohen48/polybridge/cmd/polybridge@latest`. See [the preview guide](docs/preview.md).
 Full guides: [`docs/`](docs/README.md).
 
 ## How it works
