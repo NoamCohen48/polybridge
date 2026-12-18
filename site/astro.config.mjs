@@ -33,13 +33,18 @@ export default defineConfig({
         {
           label: "Write a provider",
           items: [
-            { slug: "docs/first-provider" },
             { slug: "docs/writing-providers" },
-            { slug: "docs/python-sdk" },
-            { slug: "docs/other-languages" },
+            {
+              label: "Python SDK",
+              items: [
+                { slug: "docs/sdks/python/quickstart" },
+                { slug: "docs/sdks/python/guide" },
+                { slug: "docs/sdks/python/reference" },
+              ],
+            },
           ],
         },
-        { label: "Under the hood", items: [{ slug: "docs/how-it-works" }] },
+        { label: "Help", items: [{ slug: "docs/troubleshooting" }, { slug: "docs/how-it-works" }] },
       ],
     }),
   ],
