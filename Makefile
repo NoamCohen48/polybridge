@@ -40,7 +40,7 @@ build:
 preview:
 	mkdir -p "$(PREVIEW_DIR)/bin"
 	go build -trimpath -ldflags "-X main.version=$(PREVIEW_VERSION)" -o "$(PREVIEW_DIR)/bin/polybridge" ./cmd/polybridge
-	tar -czf "$(PREVIEW_DIR)/polybridge_$(PREVIEW_VERSION)_$(PREVIEW_PLATFORM).tar.gz" -C "$(PREVIEW_DIR)/bin" polybridge
+	tar -czf "$(PREVIEW_DIR)/polybridge_$(PREVIEW_VERSION)_$(PREVIEW_PLATFORM).tar.gz" -C "$(PREVIEW_DIR)/bin" polybridge -C "$(CURDIR)" LICENSE
 	uv build --no-create-gitignore --out-dir "$(PREVIEW_DIR)" sdk/python
 	uv build --no-create-gitignore --out-dir "$(PREVIEW_DIR)" examples/hello-python-sdk
 

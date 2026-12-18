@@ -143,3 +143,7 @@ There are two implementations of the same `hello` provider, and both pass the sa
 | `examples/hello-python` | The same provider with raw `protoc` stubs, no SDK |
 | `scripts/` | End-to-end and orphan tests |
 | `.docs/` | Product, requirements, design, alternatives, **report** |
+
+## License
+
+PolyBridge is licensed under [Apache-2.0](LICENSE).

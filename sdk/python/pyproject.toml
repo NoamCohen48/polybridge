@@ -3,6 +3,8 @@ name = "polybridge"
 version = "0.1.0"
 description = "Write Terraform and OpenTofu providers in Python."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = [
     "grpcio>=1.70",

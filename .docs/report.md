@@ -246,11 +246,10 @@ the process group). `Pdeathsig` covers SIGKILL of the shim on Linux.
 ## 10. Open questions
 
 1. Bundle a Python/Node runtime in releases, or require `uv`/`node` (with an optional managed download)?
-2. Licence: Apache-2.0 (proposed) or MPL-2.0?
-3. Is "polybridge" available on GitHub, PyPI, npm and the registries?
-4. Expose Terraform private state to SDK authors in v1?
-5. One child per shim process versus a pool for CPU-heavy Python providers?
-6. Go module path and GitHub org. The spike uses `github.com/polybridge/polybridge` as a placeholder.
+2. Is "polybridge" available on GitHub, PyPI, npm and the registries?
+3. Expose Terraform private state to SDK authors in v1?
+4. One child per shim process versus a pool for CPU-heavy Python providers?
+5. Go module path and GitHub org. The spike uses `github.com/polybridge/polybridge` as a placeholder.
 
 ---
 
@@ -660,5 +659,5 @@ Fix:
 - `make preview` builds the CLI archive, the Python SDK wheel and source distribution, and the
   packaged example provider with a `hello-provider` command. The release artifacts support trying
   the preview without a PolyBridge checkout on the consumer machine.
-- Public distribution and licensing are still pending. State migrations and a supported version
-  matrix are work for production use.
+- The repository and preview packages use Apache-2.0. Public distribution is deferred. State migrations
+  and a supported version matrix are work for production use.
