@@ -30,5 +30,43 @@ if [[ "$message" != 'Hello, PolyBridge!' ]]; then
   exit 1
 fi
 
-"$ENGINE" plan -input=false -detailed-exitcode -no-color
-printf 'TypeScript provider passed on %s\n' "$ENGINE_NAME"
+expect_file() {
+  local got
+  got="$(cat note.txt 2>/dev/null || printf '<missing>')"
+  if [[ "$got" != "$1" ]]; then
+    printf '%s: note.txt is %q, expected %q\n' "$2" "$got" "$1" >&2
+    exit 1
+  fi
+}
+apply() { "$ENGINE" apply -input=false -auto-approve -no-color "$@" >/dev/null; }
+# plan_exit CODE STEP [ARGS...]: 0 = no changes, 2 = changes pending
+plan_exit() {
+  local want="$1" step="$2" code=0
+  shift 2
+  "$ENGINE" plan -input=false -detailed-exitcode -no-color "$@" >/dev/null || code=$?
+  if [[ "$code" != "$want" ]]; then
+    printf '%s: plan exited %s, expected %s\n' "$step" "$code" "$want" >&2
+    exit 1
+  fi
+}
+
+expect_file 'Hello from TypeScript' create
+plan_exit 0 'no-op after create'
+
+apply -var 'content=Updated'
+expect_file 'Updated' update
+plan_exit 0 'no-op after update' -var 'content=Updated'
+
+printf 'tampered' > note.txt
+plan_exit 2 'drift detected' -var 'content=Updated'
+apply -var 'content=Updated'
+expect_file 'Updated' 'drift repaired'
+
+rm note.txt
+plan_exit 2 'deleted outside Terraform' -var 'content=Updated'
+apply -var 'content=Updated'
+expect_file 'Updated' recreate
+
+"$ENGINE" destroy -input=false -auto-approve -no-color -var 'content=Updated' >/dev/null
+[[ ! -e note.txt ]] || { echo 'destroy left note.txt behind' >&2; exit 1; }
+printf 'TypeScript provider passed on %s (data source + resource lifecycle)\n' "$ENGINE_NAME"

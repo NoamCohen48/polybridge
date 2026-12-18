@@ -1,6 +1,7 @@
 import { Server, ServerCredentials, loadPackageDefinition } from "@grpc/grpc-js";
 import { loadSync } from "@grpc/proto-loader";
-import { resolve } from "node:path";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
 import type { ProtoGrpcType } from "./gen/provider";
 import type { ProviderServiceHandlers } from "./gen/polybridge/v1/ProviderService";
 import { version } from "./package.json";
@@ -13,7 +14,15 @@ const proto = loadSync(resolve(__dirname, "../../../protocol/polybridge/v1/provi
 });
 const { ProviderService } = (loadPackageDefinition(proto) as unknown as ProtoGrpcType).polybridge.v1;
 
-const handlers: Pick<ProviderServiceHandlers, "GetSchema" | "ConfigureProvider" | "ReadDataSource"> = {
+type FileState = { path: string; content: string; id: string };
+const json = (value: unknown) => Buffer.from(JSON.stringify(value));
+const parse = <T>(bytes?: Buffer | null) => JSON.parse(bytes?.toString("utf8") || "{}") as T;
+const string = { primitive: "PRIMITIVE_STRING" } as const;
+
+type Handlers = "GetSchema" | "ConfigureProvider" | "ReadDataSource" | "CreateResource" | "ReadResource"
+  | "UpdateResource" | "DeleteResource";
+
+const handlers: Pick<ProviderServiceHandlers, Handlers> = {
   GetSchema(_call, reply) {
     reply(null, {
       protocol_version: "1.0",
@@ -21,12 +30,23 @@ const handlers: Pick<ProviderServiceHandlers, "GetSchema" | "ConfigureProvider" 
       provider_version: version,
       schema: {
         provider: {},
+        resources: {
+          file: {
+            block: {
+              attributes: {
+                path: { type: string, required: true, plan: { requires_replace: true } },
+                content: { type: string, required: true },
+                id: { type: string, computed: true, plan: { use_state_for_unknown: true } },
+              },
+            },
+          },
+        },
         data_sources: {
           hello: {
             block: {
               attributes: {
-                name: { type: { primitive: "PRIMITIVE_STRING" }, required: true },
-                message: { type: { primitive: "PRIMITIVE_STRING" }, computed: true },
+                name: { type: string, required: true },
+                message: { type: string, computed: true },
               },
             },
           },
@@ -45,7 +65,38 @@ const handlers: Pick<ProviderServiceHandlers, "GetSchema" | "ConfigureProvider" 
       reply(null, { diagnostics: [{ severity: "SEVERITY_ERROR", summary: "Expected a name" }] });
       return;
     }
-    reply(null, { state: Buffer.from(JSON.stringify({ name, message: `Hello, ${name}!` })) });
+    reply(null, { state: json({ name, message: `Hello, ${name}!` }) });
+  },
+
+  // greeting_file: a local text file. The path must be absolute, and it is also the resource ID.
+  CreateResource({ request }, reply) {
+    const { path, content } = parse<FileState>(request.planned);
+    if (!isAbsolute(path)) {
+      reply(null, { diagnostics: [{ severity: "SEVERITY_ERROR", summary: "path must be absolute" }] });
+      return;
+    }
+    writeFileSync(path, content);
+    reply(null, { state: json({ path, content, id: path }) });
+  },
+
+  ReadResource({ request }, reply) {
+    const state = parse<FileState>(request.state);
+    if (!existsSync(state.id)) {
+      reply(null, { not_found: true });
+      return;
+    }
+    reply(null, { state: json({ ...state, content: readFileSync(state.id, "utf8") }) });
+  },
+
+  UpdateResource({ request }, reply) {
+    const { path, content } = parse<FileState>(request.planned);
+    writeFileSync(path, content);
+    reply(null, { state: json({ path, content, id: path }) });
+  },
+
+  DeleteResource({ request }, reply) {
+    rmSync(parse<FileState>(request.prior).id, { force: true });
+    reply(null, {});
   },
 };
 
