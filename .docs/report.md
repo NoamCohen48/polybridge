@@ -59,7 +59,7 @@ already work.
 | 11-24 | Validators: where do they run? | **Two layers.** Common checks (length, pattern, one_of, range, integer, size) and cross-attribute rules (conflicting, required_together, at_least_one_of, exactly_one_of) are **declared in the schema and enforced by the shim** at plan time, so every language gets them with no code and no RPC. Anything else goes to optional `Validate*Config` RPCs (capability `validate_config`) |
 | 11-24 | Plan hook: how does provider code shape the plan? | **`PlanResource` RPC, opted into per resource type** (`ResourceSchema.custom_plan`) instead of a global capability, so types without a hook cost no RPC. It runs *after* the shim's defaults and plan-hint modifiers and returns the whole plan plus unknown paths and extra `requires_replace` paths. The shim checks that only computed attributes changed, naming the attribute, before Terraform's generic "inconsistent plan" error can fire. Not called on destroy |
 | 11-24 | Defaults | **`default_value` (JSON) on the attribute.** Resources use framework defaults (optional+computed, shown in the plan, at any depth). Provider config has no framework defaults, so the shim fills top-level nulls before validate/configure. Data sources: rejected. In Python, `port: int = 80` *is* the Terraform default |
-| 11-30 | How do users install a provider? | **The user decides how to run it; the author only publishes code.** `polybridge add hello -- uvx hello-provider==0.1.0` links the one `polybridge` binary into Terraform's implied local mirror dir (`~/.terraform.d/plugins/polybridge.local/polybridge/hello/0.1.0/<os>_<arch>/`) with a manifest holding the command; `terraform init` needs no CLI config. Rejected: one shared `polybridge` provider for all (Terraform merges two local names with one source into one provider, so resource names get a shared prefix); a command in the `provider {}` block (the schema is needed before config arrives; parsing `.tf` files ourselves is fragile); a PolyBridge registry serving the shim under any name (hosting); runner presets like `runner = "uvx"` (puts each language's package tools in the shim). Version mismatches are caught by the child reporting its version, not by templating the command |
+| 11-30 | How do users install a provider? | **The user decides how to run it; the author only publishes code.** `polybridge add hello -- uvx hello-provider==0.1.0` puts a launcher for the one `polybridge` binary into Terraform's implied local mirror dir (`~/.terraform.d/plugins/polybridge.local/polybridge/hello/0.1.0/<os>_<arch>/`) and the command into `~/.config/polybridge`; `terraform init` needs no CLI config. The launcher is identical everywhere, so lock-file hashes are too. Rejected: one shared `polybridge` provider for all (Terraform merges two local names with one source into one provider, so resource names get a shared prefix); a command in the `provider {}` block (the schema is needed before config arrives; parsing `.tf` files ourselves is fragile); a PolyBridge registry serving the shim under any name (hosting); runner presets like `runner = "uvx"` (puts each language's package tools in the shim). Version mismatches are caught by the child reporting its version, not by templating the command |
 | 11-20 | Typed access without SDKs | The SDKs derive schema and types from one declaration. The shim validates every child response against the schema at runtime. A schema→proto export for raw-stub languages is a possible later helper, not core |
 
 ---
@@ -206,8 +206,8 @@ app.serve()   # gRPC server on POLYBRIDGE_ADDR
 |---|---|
 | `cmd/polybridge` | One binary: the CLI, or the shim when its name starts with `terraform-provider-` |
 | `internal/cli` | `add / list / remove / sync`: installs into Terraform's local plugin directory |
-| `internal/shim` | Shim entry point. Finds the manifest next to the path it was started as (not the symlink target), derives the name, serves |
-| `internal/manifest` | Finds and parses `polybridge.yaml` |
+| `internal/shim` | Shim entry point (`polybridge shim PLUGIN-PATH`). Finds the manifest for the plugin path (store keyed by the address in the path, or a file next to it), serves |
+| `internal/manifest` | Finds and parses `polybridge.yaml`; the manifest store (`~/.config/polybridge/providers/...`) |
 | `internal/child` | Starts and supervises the child: temp unix socket, process group, `Pdeathsig`, start timeout, stderr/stdout → `tflog`, shutdown |
 | `internal/schema` | `polybridge.v1.Schema` → framework schemas (provider, resource, data source) |
 | `internal/values` | `tftypes.Value` ⇄ JSON + unknown paths, with strict response validation |
@@ -224,7 +224,7 @@ the process group). `Pdeathsig` covers SIGKILL of the shim on Linux.
 | Milestone | Scope | Exit criteria |
 |---|---|---|
 | **M0: spike** (now) | `provider.proto`; shim with runtime-built schema, value codec and default planner; child supervisor; raw-stub Python example (`hello_file`); end-to-end with OpenTofu | `tofu apply` creates, updates, replaces, detects drift on and destroys a typed `hello_file` written in Python. D1 confirmed or rejected |
-| **M1: MVP** | Python SDK (decorators, type-hint schema, unknown handling, diagnostics); import; nested attributes; validators ✅; `polybridge` CLI (`add`/`list`/`remove`/`sync` ✅; `init`, `schema` later); acceptance tests on Terraform + OpenTofu; Pulumi "Any Terraform Provider" check | All P0 requirements met; quickstart under 10 minutes |
+| **M1: MVP** | Python SDK (decorators, type-hint schema, unknown handling, diagnostics); import; nested attributes; validators ✅; `polybridge` CLI (`add`/`list`/`remove`/`sync` ✅; `init` ✅; `schema` later); acceptance tests on Terraform + OpenTofu; Pulumi "Any Terraform Provider" check | All P0 requirements met; quickstart under 10 minutes |
 | **M2** | TS SDK; plan hook ✅; schema cache + lazy start; `release` (zips, SHA256SUMS, registry manifest, embedded manifest); docs generation; Docker preset | First external provider published to the OpenTofu registry |
 | **M3: v1.0** | Ephemeral resources, functions, state upgrades, write-only attributes, timeouts, Windows, protocol frozen at v1 | All P1 requirements met |
 | **M4** | Actions, list resources, identity import, more SDKs, optional Pulumi-provider adapter, optional schema→proto export | — |
@@ -595,9 +595,11 @@ and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't pu
   - starts the provider once (`provider.Probe`: start, build the schema, check identity, stop; 5 min limit for a
     first `uvx` download), taking the name and version from it when not given. `--no-check` skips this and then
     needs both.
-  - writes `<plugin-dir>/polybridge.local/polybridge/<name>/<version>/<os>_<arch>/` with a symlink
-    `terraform-provider-<name>_v<version>` → the polybridge binary (`--copy` to copy; the default on Windows) and a
-    `polybridge.yaml`. It refuses to clear a directory without a `polybridge.yaml` in it.
+  - writes the launcher `terraform-provider-<name>_v<version>` into
+    `<plugin-dir>/polybridge.local/polybridge/<name>/<version>/<os>_<arch>/` (`--copy` copies the binary instead;
+    the default on Windows) and the manifest into the store (see "launcher + manifest store" below; the first
+    version symlinked the binary and put the manifest next to it). It refuses to clear a directory holding anything
+    else, or one it has no store manifest for.
   - plugin dir: `--plugin-dir`, `$POLYBRIDGE_PLUGIN_DIR`, else `~/.terraform.d/plugins`, the first implied local
     mirror directory of both Terraform and OpenTofu (confirmed on both). `--host`/`--namespace` change the address.
   - warns when the CLI config has its own `provider_installation` (which disables implied dirs) and prints the
@@ -621,3 +623,42 @@ and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't pu
 - Not done: release builds (embedded manifest, registry zips), `polybridge init`, a project-local plugin directory
   (`terraform.d/plugins` in the working directory). The lock file pins the shim and manifest, not the provider's
   code; pin the package version in the command.
+
+### 2026-11-30 (later): launcher + manifest store, so lock files stay valid
+
+Found while writing `docs/`: Terraform's lock file records a hash of the whole plugin directory, and the first
+version of `add` put the symlinked binary *and* the manifest there.
+- Re-adding with another command changed the hash, and `plan` failed with "does not match any of the checksums
+  recorded in the dependency lock file". Even `init -upgrade` refuses (same version, different checksum looks like
+  tampering), so the user had to delete the lock entry.
+- `--cwd` and `from:` store absolute paths, so every machine got its own hash: a checked-in lock file could never
+  match. Rebuilding or upgrading polybridge changed it too, and so did the platform (Linux vs macOS binaries).
+
+Fix:
+- The plugin directory holds only a launcher script, the same bytes for every install:
+  `exec "${POLYBRIDGE_BIN:-polybridge}" shim "$0" "$@"`. One hash for every provider, version, command, machine,
+  platform and polybridge release. `polybridge` must be on `PATH` (or `POLYBRIDGE_BIN` set); `add` warns when it
+  isn't. Windows can't run `#!` scripts, so there `add` copies the binary (`--copy`).
+- Manifests live in a store, `<config-dir>/providers/<host>/<namespace>/<name>/<version>.yaml` (config dir:
+  `$POLYBRIDGE_CONFIG_DIR`, else `os.UserConfigDir()/polybridge`). The shim reads the address out of the plugin
+  path Terraform starts it with (`.../<host>/<ns>/<name>/<version>/<os>_<arch>/terraform-provider-<name>_v<version>`).
+  A `polybridge.yaml` next to the binary and `$POLYBRIDGE_MANIFEST` still work, for copies and development.
+- The lock file therefore no longer pins the shim binary; the provider's code version is pinned by the version
+  check, and the shim is treated like the Terraform binary itself.
+- `add` no longer forwards the provider's log lines to the terminal (`child.Output`); errors still include the last
+  lines.
+- SDK: version detection falls back to the distribution named like the top-level module, so editable installs
+  (`uv run` in the provider's own project) report their version too.
+- e2e: checks the plugin dir holds only the launcher, that re-adding with another command and rebuilding polybridge
+  both leave `plan` working without `init`. 56 checks on both engines for both examples; chaos passes.
+- `Context()` now starts with `private = {}`, so unit tests can call resource methods on a bare context (found while documenting testing).
+
+### 2026-12-18: Linux preview artifacts and project setup
+
+- `polybridge init` takes the same install flags as `sync` and runs `terraform init` afterward.
+  Choose OpenTofu with `--engine tofu`. Arguments after `--` go to the engine.
+- `make preview` builds the CLI archive, the Python SDK wheel and source distribution, and the
+  packaged example provider with a `hello-provider` command. The release artifacts support trying
+  the preview without a PolyBridge checkout on the consumer machine.
+- Public distribution and licensing are still pending. State migrations and a supported version
+  matrix are work for production use.

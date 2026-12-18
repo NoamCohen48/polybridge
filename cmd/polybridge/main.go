@@ -1,6 +1,7 @@
-// Command polybridge is both the CLI and the shim. Started under a plugin name
-// (terraform-provider-<name>, as `polybridge add` installs it), it serves that
-// provider to Terraform; otherwise it is the CLI.
+// Command polybridge is both the CLI and the shim. `polybridge shim PLUGIN-PATH`
+// (what the launcher `polybridge add` installs runs), or a copy started under a
+// plugin name (terraform-provider-<name>), serves that provider to Terraform;
+// otherwise it is the CLI.
 package main
 
 import (
@@ -18,6 +19,10 @@ var version = "dev"
 func main() {
 	if strings.HasPrefix(filepath.Base(os.Args[0]), "terraform-provider-") {
 		shim.Run(os.Args[0], version, os.Args[1:])
+		return
+	}
+	if len(os.Args) >= 3 && os.Args[1] == "shim" {
+		shim.Run(os.Args[2], version, os.Args[3:])
 		return
 	}
 	os.Exit(cli.Main(version, os.Args[1:], os.Stdout, os.Stderr))

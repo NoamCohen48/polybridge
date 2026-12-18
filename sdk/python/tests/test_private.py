@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from polybridge import Provider, Resource
+from polybridge import Context, Provider, Resource
 from polybridge.provider import Servicer
 from polybridge.v1 import provider_pb2 as pb
 
@@ -65,3 +65,11 @@ def test_empty_private_clears_and_errors_keep():
     failed = svc.UpdateResource(req, None)
     assert failed.diagnostics  # KeyError: no etag
     assert not failed.HasField("private")  # unset: the shim keeps what is stored
+
+
+def test_bare_context_has_private_state():
+    # Unit tests call resource methods with Context(); private state must exist there too.
+    ctx = Context()
+    assert ctx.private == {}
+    ctx.private["etag"] = "x"
+    assert Context().private == {}

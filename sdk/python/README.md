@@ -52,7 +52,8 @@ if __name__ == "__main__":
 
 **Version.** `Provider("hello", version="0.3.0")` is reported to the shim, which refuses to run when it differs from
 the version Terraform installed (`polybridge add`). Left out, it is the version of the installed distribution that
-contains your module, so `uvx hello-provider==0.3.0` reports 0.3.0; a plain script reports none and isn't checked.
+contains your module (also an editable one, as under `uv run`), so `uvx hello-provider==0.3.0` reports 0.3.0; a
+plain script reports none and isn't checked.
 
 ## Defaults
 

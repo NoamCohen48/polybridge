@@ -4,10 +4,14 @@
 // An installed provider is a directory in Terraform's unpacked mirror layout,
 //
 //	<plugin-dir>/<host>/<namespace>/<name>/<version>/<os>_<arch>/
-//	  terraform-provider-<name>_v<version>  -> the polybridge binary
-//	  polybridge.yaml                       how to run the provider's code
+//	  terraform-provider-<name>_v<version>   a launcher: exec polybridge shim "$0" "$@"
 //
-// and the polybridge binary turns into the shim when started under that name.
+// and how to run the provider's code is kept outside it, in
+//
+//	<config-dir>/providers/<host>/<namespace>/<name>/<version>.yaml
+//
+// Terraform's lock file hashes the plugin directory, so it holds only the
+// launcher, which is identical for every install (see Launcher).
 package cli
 
 import (
@@ -17,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -25,6 +30,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/polybridge/polybridge/internal/child"
 	"github.com/polybridge/polybridge/internal/manifest"
 	"github.com/polybridge/polybridge/internal/provider"
 )
@@ -64,6 +70,8 @@ func Main(version string, args []string, stdout, stderr io.Writer) int {
 		err = c.remove(args[1:])
 	case "sync":
 		err = c.sync(args[1:])
+	case "init":
+		err = c.init(args[1:], stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, "polybridge", version)
 	case "help", "-h", "--help":
@@ -78,6 +86,10 @@ func Main(version string, args []string, stdout, stderr io.Writer) int {
 			return 0
 		}
 		fmt.Fprintln(stderr, "polybridge:", strings.TrimPrefix(err.Error(), "polybridge: "))
+		var exitErr *exec.ExitError
+		if args[0] == "init" && errors.As(err, &exitErr) && exitErr.ExitCode() > 0 {
+			return exitErr.ExitCode()
+		}
 		return 1
 	}
 	return 0
@@ -92,6 +104,9 @@ Usage:
   polybridge list                                      list installed providers
   polybridge remove NAME [--version V]                 uninstall
   polybridge sync [--file `+ProjectFile+`]   install every provider a project lists
+
+  polybridge init [--engine terraform|tofu] [-- INIT_ARGS...]
+                                                       sync providers and run the engine's init
 
 Examples:
   polybridge add hello -- uvx hello-provider==0.1.0
@@ -111,6 +126,7 @@ type cmd struct {
 // common holds the flags every command that locates installs takes.
 type common struct {
 	pluginDir, host, namespace string
+	configDir                  string // where manifests are kept (manifest.ConfigDir)
 }
 
 func (c *common) register(fs *flag.FlagSet) {
@@ -134,11 +150,26 @@ func (c *common) resolve() error {
 		c.pluginDir = d
 	}
 	abs, err := filepath.Abs(c.pluginDir)
+	if err != nil {
+		return err
+	}
 	c.pluginDir = abs
+	c.configDir, err = manifest.ConfigDir()
 	return err
 }
 
 func (c *common) source(name string) string { return c.host + "/" + c.namespace + "/" + name }
+
+func (c *common) addr(name, version string) manifest.Addr {
+	return manifest.Addr{Host: c.host, Namespace: c.namespace, Name: name, Version: version}
+}
+
+// pluginPaths is where addr's shim goes for this platform: its directory and
+// the binary in it.
+func (c *common) pluginPaths(a manifest.Addr) (dir, bin string) {
+	dir = filepath.Join(c.pluginDir, a.Host, a.Namespace, a.Name, a.Version, target())
+	return dir, filepath.Join(dir, "terraform-provider-"+a.Name+"_v"+a.Version+exeSuffix())
+}
 
 func target() string { return runtime.GOOS + "_" + runtime.GOARCH }
 
@@ -224,7 +255,7 @@ func (c *cmd) add(args []string) error {
 	fs.StringVar(&s.startTimeout, "start-timeout", "", "how long the shim waits for the provider to start (default 30s)")
 	from := fs.String("from", "", "install from this polybridge.yaml (command, env and cwd as in the file)")
 	noCheck := fs.Bool("no-check", false, "don't start the provider to check it (needs NAME and --version)")
-	copyBin := fs.Bool("copy", runtime.GOOS == "windows", "copy the polybridge binary instead of symlinking it")
+	copyBin := fs.Bool("copy", runtime.GOOS == "windows", "copy the polybridge binary instead of installing a launcher script (default on Windows)")
 	pos, rest, err := parseInterspersed(fs, args)
 	if err != nil {
 		return err
@@ -337,34 +368,45 @@ func (c *cmd) install(loc *common, s spec, check, copyBin bool) error {
 	}
 	m.Provider.Source = loc.source(name)
 
-	dir := filepath.Join(loc.pluginDir, loc.host, loc.namespace, name, version, target())
-	if err := replaceDir(dir); err != nil {
+	addr := loc.addr(name, version)
+	dir, bin := loc.pluginPaths(addr)
+	if err := loc.clearPlugin(addr); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	data, err := m.Marshal()
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, manifest.FileName), data, 0o644); err != nil {
+	store := addr.StorePath(loc.configDir)
+	if err := os.MkdirAll(filepath.Dir(store), 0o755); err != nil {
 		return err
 	}
-	self, err := os.Executable()
-	if err != nil {
+	if err := os.WriteFile(store, data, 0o644); err != nil {
 		return err
 	}
-	bin := filepath.Join(dir, "terraform-provider-"+name+"_v"+version+exeSuffix())
 	if copyBin {
-		err = copyFile(self, bin)
-	} else {
-		err = os.Symlink(self, bin)
-	}
-	if err != nil {
+		self, err := os.Executable()
+		if err == nil {
+			err = copyFile(self, bin)
+		}
+		if err != nil {
+			return fmt.Errorf("installing the shim at %s: %w", bin, err)
+		}
+	} else if err := os.WriteFile(bin, []byte(Launcher), 0o755); err != nil {
 		return fmt.Errorf("installing the shim at %s: %w", bin, err)
 	}
 
-	fmt.Fprintf(c.out, "\nInstalled %s %s\n  %s\n\n", m.Provider.Source, version, dir)
+	fmt.Fprintf(c.out, "\nInstalled %s %s\n  shim:    %s\n  command: %s\n\n", m.Provider.Source, version, bin, store)
 	fmt.Fprintf(c.out, "Use it with:\n  terraform {\n    required_providers {\n      %s = { source = %q, version = %q }\n    }\n  }\n",
 		name, m.Provider.Source, version)
+	if !copyBin {
+		if msg := checkOnPath(); msg != "" {
+			fmt.Fprintf(c.out, "\nNote: %s\n", msg)
+		}
+	}
 	if w := explicitInstallation(); w != "" {
 		fmt.Fprintf(c.out, "\nNote: %s sets provider_installation, which turns off the local plugin directory.\n"+
 			"Add this to its provider_installation block:\n  filesystem_mirror {\n    path    = %q\n    include = [\"%s/*/*\"]\n  }\n"+
@@ -374,6 +416,7 @@ func (c *cmd) install(loc *common, s spec, check, copyBin bool) error {
 }
 
 func (c *cmd) probe(m *manifest.Manifest) (provider.Info, error) {
+	child.Output = io.Discard
 	p := *m
 	p.Source = "polybridge add"
 	if d, err := time.ParseDuration(p.Runtime.StartTimeout); err != nil || d < probeTimeout {
@@ -401,6 +444,39 @@ func orUnknown(s string) string {
 	return s
 }
 
+// Launcher is what `add` puts in the plugin directory. Terraform's lock file
+// hashes that directory, so its content is the same for every provider,
+// version, command, machine, platform and polybridge release: none of those
+// change the hash. The provider's own version is guaranteed by the shim's
+// version check instead.
+const Launcher = `#!/bin/sh
+# Installed by polybridge add. Runs the PolyBridge shim, which starts the command
+# recorded for this provider (see: polybridge list).
+exec "${POLYBRIDGE_BIN:-polybridge}" shim "$0" "$@"
+`
+
+// checkOnPath explains how to fix it when the launcher won't find this
+// polybridge binary.
+func checkOnPath() string {
+	want := os.Getenv("POLYBRIDGE_BIN")
+	if want == "" {
+		want = "polybridge"
+	}
+	found, err := exec.LookPath(want)
+	if err != nil {
+		self, _ := os.Executable()
+		return fmt.Sprintf("Terraform runs the provider through `%s`, which isn't on your PATH. Add %s to PATH, or set POLYBRIDGE_BIN=%s",
+			want, filepath.Dir(self), self)
+	}
+	self, err1 := os.Executable()
+	a, err2 := filepath.EvalSymlinks(found)
+	b, err3 := filepath.EvalSymlinks(self)
+	if err1 == nil && err2 == nil && err3 == nil && a != b {
+		return fmt.Sprintf("Terraform will run the provider through %s, not this binary (%s).", found, self)
+	}
+	return ""
+}
+
 // explicitInstallation names the CLI config file that has its own
 // provider_installation block, if any: that disables implied mirror dirs.
 func explicitInstallation() string {
@@ -425,19 +501,27 @@ func exeSuffix() string {
 	return ""
 }
 
-// replaceDir empties dir (an earlier install of the same provider version) or
-// creates it. It refuses to clear a directory polybridge didn't create.
-func replaceDir(dir string) error {
+// clearPlugin removes an earlier install of addr from the plugin directory
+// for this platform. It refuses to touch a directory polybridge didn't fill:
+// one with anything but the shim in it, or a shim without a manifest in the
+// store.
+func (c *common) clearPlugin(addr manifest.Addr) error {
+	dir, bin := c.pluginPaths(addr)
 	entries, err := os.ReadDir(dir)
-	if err == nil && len(entries) > 0 {
-		if _, err := os.Stat(filepath.Join(dir, manifest.FileName)); err != nil {
-			return fmt.Errorf("%s already holds a provider that polybridge didn't install; remove it first", dir)
-		}
-		if err := os.RemoveAll(dir); err != nil {
-			return err
-		}
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
-	return os.MkdirAll(dir, 0o755)
+	if err != nil {
+		return err
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+	_, storeErr := os.Stat(addr.StorePath(c.configDir))
+	if len(entries) > 1 || entries[0].Name() != filepath.Base(bin) || storeErr != nil {
+		return fmt.Errorf("%s holds a provider that polybridge didn't install; remove it first", dir)
+	}
+	return os.Remove(bin)
 }
 
 func copyFile(from, to string) error {
@@ -460,15 +544,17 @@ func copyFile(from, to string) error {
 // ---------------------------------------------------------------- list
 
 type installed struct {
-	dir    string // .../<host>/<ns>/<name>/<version>/<target>
-	source string
-	target string
-	m      *manifest.Manifest
+	addr     manifest.Addr
+	store    string // manifest path
+	m        *manifest.Manifest
+	hasShim  bool // the plugin directory has the shim for this platform
+	shimPath string
 }
 
-// installs finds every polybridge-installed provider in the plugin directory.
-func installs(pluginDir string) ([]installed, error) {
-	matches, err := filepath.Glob(filepath.Join(pluginDir, "*", "*", "*", "*", "*", manifest.FileName))
+// installs lists every provider polybridge installed, from the manifest store.
+func (c *common) installs() ([]installed, error) {
+	root := filepath.Join(c.configDir, "providers")
+	matches, err := filepath.Glob(filepath.Join(root, "*", "*", "*", "*.yaml"))
 	if err != nil {
 		return nil, err
 	}
@@ -476,18 +562,20 @@ func installs(pluginDir string) ([]installed, error) {
 	for _, f := range matches {
 		m, err := manifest.LoadFile(f)
 		if err != nil {
-			continue // not ours, or damaged: list only what we can read
+			continue // damaged: list only what we can read
 		}
-		dir := filepath.Dir(f)
-		rel, _ := filepath.Rel(pluginDir, dir)
+		rel, _ := filepath.Rel(root, f)
 		parts := strings.Split(filepath.ToSlash(rel), "/")
-		out = append(out, installed{dir: dir, source: strings.Join(parts[:3], "/"), target: parts[4], m: m})
+		a := manifest.Addr{Host: parts[0], Namespace: parts[1], Name: parts[2], Version: strings.TrimSuffix(parts[3], ".yaml")}
+		_, bin := c.pluginPaths(a)
+		_, statErr := os.Lstat(bin)
+		out = append(out, installed{addr: a, store: f, m: m, hasShim: statErr == nil, shimPath: bin})
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].source != out[j].source {
-			return out[i].source < out[j].source
+		if out[i].addr.String() != out[j].addr.String() {
+			return out[i].addr.String() < out[j].addr.String()
 		}
-		return out[i].m.Provider.Version < out[j].m.Provider.Version
+		return out[i].addr.Version < out[j].addr.Version
 	})
 	return out, nil
 }
@@ -502,22 +590,25 @@ func (c *cmd) list(args []string) error {
 	if err := loc.resolve(); err != nil {
 		return err
 	}
-	all, err := installs(loc.pluginDir)
+	all, err := loc.installs()
 	if err != nil {
 		return err
 	}
 	if len(all) == 0 {
-		fmt.Fprintf(c.out, "No providers installed in %s\n", loc.pluginDir)
+		fmt.Fprintln(c.out, "No providers installed.")
 		return nil
 	}
 	w := tabwriter.NewWriter(c.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "SOURCE\tVERSION\tPLATFORM\tCOMMAND")
+	fmt.Fprintln(w, "SOURCE\tVERSION\tCOMMAND")
 	for _, i := range all {
 		cmdline := strings.Join(i.m.Runtime.Command, " ")
 		if i.m.Runtime.Cwd != "" {
 			cmdline += "  (in " + i.m.Runtime.Cwd + ")"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", i.source, i.m.Provider.Version, i.target, cmdline)
+		if !i.hasShim {
+			cmdline += "  [no shim in " + loc.pluginDir + "; run add again]"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\n", i.addr, i.addr.Version, cmdline)
 	}
 	return w.Flush()
 }
@@ -539,20 +630,25 @@ func (c *cmd) remove(args []string) error {
 	if err := loc.resolve(); err != nil {
 		return err
 	}
-	all, err := installs(loc.pluginDir)
+	all, err := loc.installs()
 	if err != nil {
 		return err
 	}
 	removed := 0
 	for _, i := range all {
-		if i.source != loc.source(pos[0]) || (*version != "" && i.m.Provider.Version != *version) {
+		if i.addr.String() != loc.source(pos[0]) || (*version != "" && i.addr.Version != *version) {
 			continue
 		}
-		if err := os.RemoveAll(i.dir); err != nil {
+		if err := loc.clearPlugin(i.addr); err != nil {
 			return err
 		}
-		pruneEmpty(filepath.Dir(i.dir), loc.pluginDir)
-		fmt.Fprintf(c.out, "Removed %s %s (%s)\n", i.source, i.m.Provider.Version, i.target)
+		dir, _ := loc.pluginPaths(i.addr)
+		pruneEmpty(dir, loc.pluginDir)
+		if err := os.Remove(i.store); err != nil {
+			return err
+		}
+		pruneEmpty(filepath.Dir(i.store), loc.configDir)
+		fmt.Fprintf(c.out, "Removed %s %s\n", i.addr, i.addr.Version)
 		removed++
 	}
 	if removed == 0 {
@@ -560,14 +656,14 @@ func (c *cmd) remove(args []string) error {
 		if *version != "" {
 			what += " " + *version
 		}
-		return fmt.Errorf("%s is not installed in %s", what, loc.pluginDir)
+		return fmt.Errorf("%s is not installed", what)
 	}
 	return nil
 }
 
 // pruneEmpty removes dir and its parents while they are empty, up to stop.
 func pruneEmpty(dir, stop string) {
-	for dir != stop && strings.HasPrefix(dir, stop) {
+	for dir != stop && strings.HasPrefix(dir, stop+string(filepath.Separator)) {
 		if os.Remove(dir) != nil {
 			return
 		}

@@ -59,8 +59,13 @@ type Env struct {
 // Load finds the manifest for the shim binary at exePath:
 //  1. $POLYBRIDGE_MANIFEST
 //  2. polybridge.yaml next to the binary
+//  3. the store written by `polybridge add`, keyed by the provider address that
+//     Terraform's plugin layout spells out in exePath
+//     (.../<host>/<namespace>/<name>/<version>/<os>_<arch>/terraform-provider-<name>_v<version>)
 //
-// (An embedded manifest trailer is planned for release builds.)
+// `polybridge add` uses the store, not a file next to the binary, because
+// Terraform's lock file hashes the plugin directory: the command, often with
+// machine-specific paths, must not be part of it.
 func Load(exePath string) (*Manifest, error) {
 	if p := os.Getenv(EnvManifest); p != "" {
 		return loadFile(p, "$"+EnvManifest)
@@ -69,9 +74,64 @@ func Load(exePath string) (*Manifest, error) {
 	if _, err := os.Stat(p); err == nil {
 		return loadFile(p, "next to the provider binary")
 	}
-	return nil, fmt.Errorf(
-		"polybridge: no manifest found. Put %s next to %s, or set %s to its path",
-		FileName, exePath, EnvManifest)
+	addr, ok := AddrFromPluginPath(exePath)
+	if !ok {
+		return nil, fmt.Errorf("polybridge: no manifest found. Put %s next to %s, or set %s to its path",
+			FileName, exePath, EnvManifest)
+	}
+	dir, err := ConfigDir()
+	if err != nil {
+		return nil, err
+	}
+	p = addr.StorePath(dir)
+	if _, err := os.Stat(p); err != nil {
+		return nil, fmt.Errorf("polybridge: %s %s is not installed on this machine (no %s). Install it with "+
+			"`polybridge add %s --version %s -- <command>` or `polybridge sync`", addr, addr.Version, p, addr.Name, addr.Version)
+	}
+	return loadFile(p, "installed by polybridge add")
+}
+
+// EnvConfigDir overrides where `polybridge add` keeps installed manifests.
+const EnvConfigDir = "POLYBRIDGE_CONFIG_DIR"
+
+// ConfigDir is polybridge's own configuration directory: $POLYBRIDGE_CONFIG_DIR,
+// else <user config dir>/polybridge (~/.config/polybridge on Linux).
+func ConfigDir() (string, error) {
+	if d := os.Getenv(EnvConfigDir); d != "" {
+		return filepath.Abs(d)
+	}
+	d, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("polybridge: finding the config directory: %w; set %s", err, EnvConfigDir)
+	}
+	return filepath.Join(d, "polybridge"), nil
+}
+
+// Addr is an installed provider: its Terraform source address and version.
+type Addr struct {
+	Host, Namespace, Name, Version string
+}
+
+func (a Addr) String() string { return a.Host + "/" + a.Namespace + "/" + a.Name }
+
+// StorePath is where `polybridge add` keeps the manifest of a.
+func (a Addr) StorePath(configDir string) string {
+	return filepath.Join(configDir, "providers", a.Host, a.Namespace, a.Name, a.Version+".yaml")
+}
+
+// AddrFromPluginPath reads the address out of a plugin path in Terraform's
+// unpacked layout, e.g. .../polybridge.local/polybridge/hello/0.1.0/linux_amd64/terraform-provider-hello_v0.1.0.
+func AddrFromPluginPath(exe string) (Addr, bool) {
+	parts := strings.Split(filepath.ToSlash(filepath.Clean(exe)), "/")
+	if len(parts) < 6 {
+		return Addr{}, false
+	}
+	n := len(parts)
+	a := Addr{Host: parts[n-6], Namespace: parts[n-5], Name: parts[n-4], Version: parts[n-3]}
+	if !strings.Contains(parts[n-2], "_") || NameFromBinary(exe) != a.Name || a.Host == "" || a.Namespace == "" {
+		return Addr{}, false
+	}
+	return a, true
 }
 
 func loadFile(path, source string) (*Manifest, error) {

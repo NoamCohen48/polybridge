@@ -37,23 +37,38 @@ type projectEntry struct {
 	From         string            `yaml:"from"`
 }
 
+type syncOptions struct {
+	loc     common
+	file    string
+	noCheck bool
+	copyBin bool
+}
+
+func (o *syncOptions) register(fs *flag.FlagSet) {
+	o.loc.register(fs)
+	fs.StringVar(&o.file, "file", ProjectFile, "project file listing the providers")
+	fs.BoolVar(&o.noCheck, "no-check", false, "don't start each provider to check it (every entry needs a version)")
+	fs.BoolVar(&o.copyBin, "copy", runtime.GOOS == "windows", "copy the polybridge binary instead of installing a launcher script (default on Windows)")
+}
+
 func (c *cmd) sync(args []string) error {
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
-	var loc common
-	loc.register(fs)
-	file := fs.String("file", ProjectFile, "project file listing the providers")
-	noCheck := fs.Bool("no-check", false, "don't start each provider to check it (every entry needs a version)")
-	copyBin := fs.Bool("copy", runtime.GOOS == "windows", "copy the polybridge binary instead of symlinking it")
+	var options syncOptions
+	options.register(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
 		return fmt.Errorf("sync takes no arguments, got %q", fs.Args())
 	}
-	if err := loc.resolve(); err != nil {
+	return c.syncProviders(options)
+}
+
+func (c *cmd) syncProviders(options syncOptions) error {
+	if err := options.loc.resolve(); err != nil {
 		return err
 	}
-	specs, err := readProject(*file)
+	specs, err := readProject(options.file)
 	if err != nil {
 		return err
 	}
@@ -62,8 +77,8 @@ func (c *cmd) sync(args []string) error {
 			fmt.Fprintln(c.out)
 		}
 		fmt.Fprintf(c.out, "== %s\n", s.name)
-		if err := c.install(&loc, s, !*noCheck, *copyBin); err != nil {
-			return fmt.Errorf("%s (in %s): %w", s.name, *file, err)
+		if err := c.install(&options.loc, s, !options.noCheck, options.copyBin); err != nil {
+			return fmt.Errorf("%s (in %s): %w", s.name, options.file, err)
 		}
 	}
 	return nil

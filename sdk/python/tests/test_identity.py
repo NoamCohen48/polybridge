@@ -11,6 +11,8 @@ def test_name_and_explicit_version_are_reported():
 
 def test_version_defaults_to_the_distribution_of_the_calling_module():
     assert _distribution_version("grpc._channel") == importlib.metadata.version("grpcio")
+    # editable install: found by the distribution's name
+    assert _distribution_version("polybridge.provider") == importlib.metadata.version("polybridge")
     assert _distribution_version("no_such_module") is None
     assert _distribution_version("") is None
 

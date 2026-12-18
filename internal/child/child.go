@@ -33,6 +33,11 @@ const (
 	EnvParentPID       = "POLYBRIDGE_PARENT_PID"
 )
 
+// Output receives the child's stdout and stderr, line by line. The shim's
+// stderr reaches Terraform's log (TF_LOG); the CLI discards it, since errors
+// already carry the last lines.
+var Output io.Writer = os.Stderr
+
 // Child is a running provider implementation.
 type Child struct {
 	Client pbv1.ProviderServiceClient
@@ -219,7 +224,7 @@ func (c *Child) pump(r io.Reader, stream string) {
 	for sc.Scan() {
 		line := sc.Text()
 		c.tail.add(line)
-		fmt.Fprintf(os.Stderr, "[polybridge child %s] %s\n", stream, line)
+		fmt.Fprintf(Output, "[polybridge child %s] %s\n", stream, line)
 	}
 }
 

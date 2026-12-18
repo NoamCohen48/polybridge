@@ -1,7 +1,11 @@
 SHELL := /bin/bash
 export PATH := $(HOME)/go/bin:$(PATH)
 
-.PHONY: all gen gen-go gen-python lint build test test-go test-python fuzz e2e chaos check clean
+.PHONY: all gen gen-go gen-python lint build preview test test-go test-python fuzz e2e chaos check clean
+
+PREVIEW_VERSION ?= 0.1.0
+PREVIEW_DIR = $(CURDIR)/.build/preview/$(PREVIEW_VERSION)
+PREVIEW_PLATFORM = $(shell go env GOOS)_$(shell go env GOARCH)
 
 PROTO_PY = uv run --frozen python -m grpc_tools.protoc -I $(CURDIR)/protocol polybridge/v1/provider.proto
 EXAMPLES = hello-python hello-python-sdk
@@ -31,6 +35,14 @@ lint:
 ## Build polybridge (CLI and shim in one binary)
 build:
 	go build -o .build/polybridge ./cmd/polybridge
+
+## Build a preview CLI archive and both Python distributions
+preview:
+	mkdir -p "$(PREVIEW_DIR)/bin"
+	go build -trimpath -ldflags "-X main.version=$(PREVIEW_VERSION)" -o "$(PREVIEW_DIR)/bin/polybridge" ./cmd/polybridge
+	tar -czf "$(PREVIEW_DIR)/polybridge_$(PREVIEW_VERSION)_$(PREVIEW_PLATFORM).tar.gz" -C "$(PREVIEW_DIR)/bin" polybridge
+	uv build --no-create-gitignore --out-dir "$(PREVIEW_DIR)" sdk/python
+	uv build --no-create-gitignore --out-dir "$(PREVIEW_DIR)" examples/hello-python-sdk
 
 test: test-go test-python
 

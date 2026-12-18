@@ -82,6 +82,7 @@ class Context:
         object.__setattr__(self, "_diagnostics", [])
         object.__setattr__(self, "_replace", [])
         object.__setattr__(self, "_rpc", None)
+        object.__setattr__(self, "private", {})  # replaced per request; {} lets tests build a Context()
 
     def __getattr__(self, name: str) -> Any:
         try:
@@ -668,10 +669,14 @@ def _distribution_version(module: str) -> str | None:
     """Version of the installed distribution that provides ``module``."""
     if not module:
         return None
-    dists = importlib.metadata.packages_distributions().get(module.split(".")[0], [])
-    if len(set(dists)) != 1:
-        return None
-    try:
-        return importlib.metadata.version(dists[0])
-    except importlib.metadata.PackageNotFoundError:
-        return None
+    top = module.split(".")[0]
+    dists = set(importlib.metadata.packages_distributions().get(top, []))
+    # Editable installs (`uv run` in the provider's own project) don't list their
+    # modules; fall back to the distribution named like the package
+    # (hello_provider -> hello-provider: lookups normalise - and _).
+    for name in [*dists, top] if len(dists) == 1 else [top]:
+        try:
+            return importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+    return None

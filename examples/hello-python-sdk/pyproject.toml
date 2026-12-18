@@ -3,10 +3,14 @@ name = "hello-provider-sdk"
 version = "0.1.0"
 description = "PolyBridge example: the hello provider written with the polybridge Python SDK."
 requires-python = ">=3.11"
-dependencies = ["polybridge"]
+dependencies = ["polybridge==0.1.0"]
 
-[tool.uv]
-package = false
+[project.scripts]
+hello-provider = "hello_provider_sdk:main"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
 
 [tool.uv.sources]
 polybridge = { path = "../../sdk/python", editable = true }

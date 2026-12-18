@@ -42,7 +42,9 @@ FILES="$WORK/files"
 # the work dir, so the real ~/.terraform.d, ~/.terraformrc and XDG dirs are
 # never read or written. uv keeps using its real cache and Pythons.
 UV_CACHE_DIR="$(uv cache dir)"; UV_PYTHON_INSTALL_DIR="$(uv python dir)"
-export UV_CACHE_DIR UV_PYTHON_INSTALL_DIR
+GOCACHE="$(go env GOCACHE)"; GOMODCACHE="$(go env GOMODCACHE)"; GOPATH="$(go env GOPATH)"
+export UV_CACHE_DIR UV_PYTHON_INSTALL_DIR GOCACHE GOMODCACHE GOPATH
+export PATH="$DEV:$(dirname "$ENGINE"):$PATH"  # the launcher add installs runs `polybridge` from PATH
 export HOME="$WORK/home" XDG_DATA_HOME="$WORK/home/.local/share" XDG_CONFIG_HOME="$WORK/home/.config" XDG_CACHE_HOME="$WORK/home/.cache"
 export CHECKPOINT_DISABLE=1
 unset TF_CLI_CONFIG_FILE TF_PLUGIN_CACHE_DIR POLYBRIDGE_MANIFEST POLYBRIDGE_PLUGIN_DIR
@@ -57,18 +59,28 @@ out() { (cd "$WORK" && "$ENGINE" output -raw "$1"); }
 echo "engine: $("$ENGINE" version | head -1)"
 
 # ---------------------------------------------------------------- install
-step "install: polybridge sync from the project's provider list"
+step "install: polybridge init from the project's provider list"
 printf 'providers:\n  hello:\n    from: %s/polybridge.yaml\n' "$EXAMPLE" > "$WORK/polybridge.providers.yaml"
-(cd "$WORK" && "$PB" sync > "$WORK/sync.txt" 2>&1) || { cat "$WORK/sync.txt"; die "polybridge sync failed"; }
-grep -q 'ok (hello 0.1.0: 1 resource, 1 data source)' "$WORK/sync.txt" || { cat "$WORK/sync.txt"; die "sync did not check the provider"; }
+(cd "$WORK" && "$PB" init --engine "$ENGINE_NAME" -- -no-color > "$WORK/init.txt" 2>&1) || { cat "$WORK/init.txt"; die "polybridge init failed"; }
+grep -q 'ok (hello 0.1.0: 1 resource, 1 data source)' "$WORK/init.txt" || { cat "$WORK/init.txt"; die "init did not check the provider"; }
 INST="$PLUGINS/0.1.0/$TARGET"
-[[ -L "$INST/terraform-provider-hello_v0.1.0" && -f "$INST/polybridge.yaml" ]] || die "nothing installed at $INST"
-ok "started the provider to check it, linked the shim into $INST"
+STORE="$XDG_CONFIG_HOME/polybridge/providers/polybridge.local/polybridge/hello/0.1.0.yaml"
+[[ -x "$INST/terraform-provider-hello_v0.1.0" && -f "$STORE" ]] || die "nothing installed at $INST / $STORE"
+grep -q 'exec "${POLYBRIDGE_BIN:-polybridge}" shim "$0"' "$INST/terraform-provider-hello_v0.1.0" || die "plugin is not the launcher"
+[[ "$(ls -A "$INST")" == "terraform-provider-hello_v0.1.0" ]] || die "the plugin dir (hashed by the lock file) holds more than the shim: $(ls -A "$INST")"
+ok "started the provider to check it; launcher in $INST, command in $STORE"
 "$PB" list | grep -q "polybridge.local/polybridge/hello  0.1.0" || { "$PB" list; die "polybridge list"; }
 ok "polybridge list shows it"
-tf init > "$WORK/init.txt" || { cat "$WORK/init.txt"; die "init failed"; }
 grep -q "Installing polybridge.local/polybridge/hello v0.1.0" "$WORK/init.txt" || { cat "$WORK/init.txt"; die "init did not use the local plugin directory"; }
 ok "init found it in ~/.terraform.d/plugins, no CLI configuration"
+"$PB" add hello --env PB_E2E_REINSTALL=1 --from "$EXAMPLE/polybridge.yaml" > /dev/null
+"$PB" list | grep -q "polybridge.local/polybridge/hello  0.1.0" || die "list after re-add"
+[[ "$(plan_code)" == "2" ]] || { cat "$WORK/plan.txt"; die "plan failed after changing the command (lock file hash?)"; }
+ok "changing the command needs no init: the lock file's hash covers only the launcher"
+(cd "$ROOT" && go build -ldflags "-X main.version=e2e-rebuilt" -o "$PB" ./cmd/polybridge)
+[[ "$(plan_code)" == "2" ]] || { cat "$WORK/plan.txt"; die "plan failed after rebuilding polybridge"; }
+(cd "$ROOT" && go build -o "$PB" ./cmd/polybridge)
+ok "a different polybridge binary needs no init either"
 
 step "install: the provider's version is checked"
 set +e; "$PB" add hello --version 0.3.0 --from "$EXAMPLE/polybridge.yaml" > "$WORK/add-bad.txt" 2>&1; code=$?; set -e
@@ -338,9 +350,9 @@ ok "all files removed"
 # ---------------------------------------------------------------- orphans
 step "no orphaned provider processes"
 sleep 1
-if pgrep -f "$EXAMPLE/.venv/bin/python.*provider.py|python3? provider.py" > /dev/null; then
-  pgrep -af "provider.py"
-  die "provider.py processes left behind"
+if pgrep -f "$EXAMPLE/.venv/bin/python.*provider.py|python3? provider.py|$EXAMPLE/.venv/bin/hello-provider" > /dev/null; then
+  pgrep -af "provider[.]py|hello-provider"
+  die "provider processes left behind"
 fi
 ok "none left"
 

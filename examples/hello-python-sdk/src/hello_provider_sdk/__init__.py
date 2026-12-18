@@ -28,7 +28,7 @@ class Config(Model):
     mkdirs: bool = attr(default=True, description="Create missing parent directories.")
 
 
-app = Provider("hello", config=Config, version="0.1.0")  # checked against the installed version
+app = Provider("hello", config=Config)
 
 
 @app.configure
@@ -219,5 +219,5 @@ class FileData(DataSource):
         return self
 
 
-if __name__ == "__main__":
+def main() -> None:
     app.serve()

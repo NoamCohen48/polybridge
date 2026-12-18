@@ -12,6 +12,27 @@ import (
 	"github.com/polybridge/polybridge/internal/manifest"
 )
 
+// sandbox points the plugin and config directories into a temp dir, so tests
+// never touch the real ~/.terraform.d or ~/.config.
+func sandbox(t *testing.T) (plugins, config string) {
+	t.Helper()
+	dir := t.TempDir()
+	plugins, config = filepath.Join(dir, "plugins"), filepath.Join(dir, "config")
+	t.Setenv(EnvPluginDir, plugins)
+	t.Setenv(manifest.EnvConfigDir, config)
+	t.Setenv("TF_CLI_CONFIG_FILE", filepath.Join(dir, "none"))
+	return plugins, config
+}
+
+func storeManifest(t *testing.T, config, name, version string) *manifest.Manifest {
+	t.Helper()
+	m, err := manifest.LoadFile(filepath.Join(config, "providers", "polybridge.local", "polybridge", name, version+".yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
 func run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
@@ -43,9 +64,7 @@ func TestParseInterspersed(t *testing.T) {
 }
 
 func TestAddListRemove(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv(EnvPluginDir, dir)
-	t.Setenv("TF_CLI_CONFIG_FILE", filepath.Join(dir, "none"))
+	dir, config := sandbox(t)
 
 	out, err := run(t, "add", "hello", "--version", "0.1.0", "--no-check", "--env", "A=b", "--", "uvx", "hello-provider==0.1.0")
 	if err != nil {
@@ -56,13 +75,13 @@ func TestAddListRemove(t *testing.T) {
 		t.Fatalf("no usage snippet in:\n%s", out)
 	}
 	bin := filepath.Join(inst, "terraform-provider-hello_v0.1.0"+exeSuffix())
-	if fi, err := os.Lstat(bin); err != nil || fi.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("shim not symlinked at %s: %v", bin, err)
+	if data, err := os.ReadFile(bin); err != nil || string(data) != Launcher {
+		t.Fatalf("no launcher at %s: %v", bin, err)
 	}
-	m, err := manifest.LoadFile(filepath.Join(inst, manifest.FileName))
-	if err != nil {
-		t.Fatal(err)
+	if entries, _ := os.ReadDir(inst); len(entries) != 1 {
+		t.Fatalf("the plugin directory (hashed by the lock file) must hold only the shim, got %v", entries)
 	}
+	m := storeManifest(t, config, "hello", "0.1.0")
 	if m.Provider.Source != "polybridge.local/polybridge/hello" || m.Runtime.Env.Set["A"] != "b" ||
 		!reflect.DeepEqual(m.Runtime.Command, []string{"uvx", "hello-provider==0.1.0"}) || m.Runtime.Cwd != "" {
 		t.Fatalf("manifest: %+v", m)
@@ -89,11 +108,16 @@ func TestAddListRemove(t *testing.T) {
 	if _, err := os.Stat(filepath.Dir(inst)); !os.IsNotExist(err) {
 		t.Fatalf("0.1.0 still there: %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(config, "providers", "polybridge.local", "polybridge", "hello", "0.1.0.yaml")); !os.IsNotExist(err) {
+		t.Fatalf("0.1.0 manifest still there: %v", err)
+	}
 	if _, err := run(t, "remove", "hello"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "polybridge.local")); !os.IsNotExist(err) {
-		t.Fatalf("empty directories left behind: %v", err)
+	for _, d := range []string{filepath.Join(dir, "polybridge.local"), filepath.Join(config, "providers")} {
+		if _, err := os.Stat(d); !os.IsNotExist(err) {
+			t.Fatalf("empty directories left behind in %s: %v", d, err)
+		}
 	}
 	if _, err := run(t, "remove", "hello"); err == nil || !strings.Contains(err.Error(), "not installed") {
 		t.Fatalf("removing again: %v", err)
@@ -101,8 +125,7 @@ func TestAddListRemove(t *testing.T) {
 }
 
 func TestAddErrors(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv(EnvPluginDir, dir)
+	dir, _ := sandbox(t)
 	cases := map[string]struct {
 		args []string
 		want string
@@ -127,7 +150,7 @@ func TestAddErrors(t *testing.T) {
 	if err := os.MkdirAll(foreign, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(foreign, "terraform-provider-x"), nil, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(foreign, "terraform-provider-x_v1.0.0"+exeSuffix()), nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := run(t, "add", "x", "--version", "1.0.0", "--no-check", "--", "x"); err == nil || !strings.Contains(err.Error(), "didn't install") {
@@ -137,7 +160,7 @@ func TestAddErrors(t *testing.T) {
 
 func TestSync(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv(EnvPluginDir, filepath.Join(dir, "plugins"))
+	_, config := sandbox(t)
 	author := filepath.Join(dir, "author")
 	if err := os.MkdirAll(author, 0o755); err != nil {
 		t.Fatal(err)
@@ -166,17 +189,11 @@ providers:
 	if _, err := run(t, "sync", "--no-check", "--file", project); err != nil {
 		t.Fatal(err)
 	}
-	m, err := manifest.LoadFile(filepath.Join(dir, "plugins", "polybridge.local", "polybridge", "other", "2.0.0", target(), manifest.FileName))
-	if err != nil {
-		t.Fatal(err)
-	}
+	m := storeManifest(t, config, "other", "2.0.0")
 	if m.Runtime.Cwd != author || m.Runtime.Env.Set["X"] != "1" {
 		t.Fatalf("from manifest: %+v", m.Runtime)
 	}
-	m, err = manifest.LoadFile(filepath.Join(dir, "plugins", "polybridge.local", "polybridge", "hello", "0.1.0", target(), manifest.FileName))
-	if err != nil {
-		t.Fatal(err)
-	}
+	m = storeManifest(t, config, "hello", "0.1.0")
 	if m.Runtime.Cwd != filepath.Join(dir, "sub") {
 		t.Fatalf("cwd not relative to the project file: %q", m.Runtime.Cwd)
 	}
@@ -186,5 +203,36 @@ providers:
 	}
 	if _, err := run(t, "sync", "--no-check", "--file", project); err == nil || !strings.Contains(err.Error(), `which is the "other" provider`) {
 		t.Fatalf("name mismatch: %v", err)
+	}
+}
+
+func TestInitSyncsBeforeInvokingEngine(t *testing.T) {
+	_, config := sandbox(t)
+	binDir := t.TempDir()
+	t.Setenv("PATH", binDir)
+	t.Setenv("CHECK_MANIFEST", filepath.Join(config, "providers/polybridge.local/polybridge/hello/0.1.0.yaml"))
+	engine := filepath.Join(binDir, "tofu")
+	script := "#!/bin/sh\n[ -f \"$CHECK_MANIFEST\" ] || exit 9\nprintf '%s\\n' \"$@\"\nexit 7\n"
+	if err := os.WriteFile(engine, []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	project := filepath.Join(t.TempDir(), ProjectFile)
+	var stdout, stderr bytes.Buffer
+	args := []string{"init", "--engine", "tofu", "--file", project, "--no-check", "--", "-input=false"}
+	if code := Main("test", args, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "no "+project) {
+		t.Fatalf("missing project: exit %d, stdout %q, stderr %q", code, &stdout, &stderr)
+	}
+
+	if err := os.WriteFile(project, []byte("providers:\n  hello:\n    version: 0.1.0\n    command: [hello-provider]\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := Main("test", args, &stdout, &stderr); code != 7 {
+		t.Fatalf("exit %d, want 7, stderr %q", code, &stderr)
+	}
+	if !strings.HasSuffix(stdout.String(), "init\n-input=false\n") {
+		t.Fatalf("engine arguments missing from %q", &stdout)
 	}
 }
