@@ -94,9 +94,6 @@ terraform apply`;
           </span>
         </h1>
         <div class="hero-copy">
-          <p class="lede">
-            Use the language your team already knows. Terraform treats it like any other provider.
-          </p>
           <div class="ctas">
             <a class="btn primary" href={docs("first-provider")}>Write a provider</a>
             <a class="btn secondary" href={docs("using-providers")}>Use a provider</a>
@@ -133,50 +130,21 @@ terraform apply`;
         </figure>
       </section>
 
-      <section class="run" aria-labelledby="run-title">
-        <h2 id="run-title">How it works</h2>
-        <ol class="pipeline">
-          <li>
-            <h3>Terraform or OpenTofu</h3>
-            <p>Runs your provider like any other. Plan, apply, import and state all work as usual.</p>
-          </li>
-          <li>
-            <h3>polybridge</h3>
-            <p>Sits in the middle and translates between Terraform and your code.</p>
-          </li>
-          <li>
-            <h3>Your code</h3>
-            <p>Plain Python, TypeScript or whatever you like. No Go required.</p>
-          </li>
-        </ol>
-      </section>
-
       <section class="tracks" aria-label="Two ways to use PolyBridge">
         <article>
           <h2>If you write providers</h2>
-          <p>
-            Describe your resources and write what create, read, update and delete do. Publish it like any other
-            package.
-          </p>
           <Code code={author} lang="bash" theme="github-dark-dimmed" />
           <a class="more" href={docs("writing-providers")}>Read the author guide</a>
         </article>
         <article>
           <h2>If you use providers</h2>
-          <p>
-            List the providers your project needs, run one command, and use them in Terraform as usual. You decide
-            how each one runs.
-          </p>
           <Code code={user} lang="bash" theme="github-dark-dimmed" />
           <a class="more" href={docs("using-providers")}>Read the user guide</a>
         </article>
       </section>
 
       <section class="languages">
-        <p>
-          Python has an SDK today, and TypeScript works on the same protocol. Any language that can run a gRPC
-          server can follow.
-        </p>
+        <p>Any language that can serve gRPC can be a provider.</p>
         <a class="btn secondary" href={docs("other-languages")}>See the protocol</a>
       </section>
     </main>

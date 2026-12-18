@@ -158,13 +158,7 @@ main > section,
   will-change: transform, opacity;
 }
 .hero-copy {
-  margin-top: 28px;
-}
-.lede {
-  margin: 0 0 28px;
-  font-size: 1.3rem;
-  color: var(--pb-muted);
-  max-width: 34ch;
+  margin-top: 40px;
 }
 .ctas {
   display: flex;
@@ -281,60 +275,6 @@ main h2 {
   line-height: 1.1;
 }
 
-/* Pipeline: a real sequence, drawn as one line with three stops */
-.pipeline {
-  list-style: none;
-  margin: 40px 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 40px;
-  position: relative;
-}
-.pipeline::before {
-  content: "";
-  position: absolute;
-  top: 7px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--pb-rule);
-}
-.pipeline li {
-  position: relative;
-  padding-top: 36px;
-}
-.pipeline li::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--pb-paper);
-  border: 2.5px solid var(--pb-ink);
-}
-.pipeline li:nth-child(2)::before {
-  border-color: var(--pb-accent);
-  background: var(--pb-accent);
-}
-.pipeline h3 {
-  font-size: 1.2rem;
-  margin-bottom: 8px;
-}
-.pipeline li:nth-child(2) h3 {
-  font-family: var(--pb-font-mono);
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--pb-accent);
-}
-.pipeline p {
-  margin: 0;
-  color: var(--pb-muted);
-  max-width: 34ch;
-}
-
 /* Two tracks, split by a rule rather than boxed in cards */
 .tracks {
   display: grid;
@@ -350,10 +290,8 @@ main h2 {
   padding: 0 0 0 48px;
   border-left: 1.5px solid var(--pb-rule);
 }
-.tracks p {
-  color: var(--pb-muted);
-  margin: 14px 0 22px;
-  max-width: 52ch;
+.tracks h2 {
+  margin-bottom: 24px;
 }
 .tracks .astro-code {
   border-radius: 10px;
@@ -449,21 +387,6 @@ main > section.showcase {
   }
   main > section:not(.hero) {
     padding-top: 72px;
-  }
-  .pipeline {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-  }
-  .pipeline::before {
-    top: 0;
-    bottom: 0;
-    left: 7px;
-    right: auto;
-    width: 2px;
-    height: auto;
-  }
-  .pipeline li {
-    padding: 0 0 0 36px;
   }
   .tracks {
     grid-template-columns: minmax(0, 1fr);
