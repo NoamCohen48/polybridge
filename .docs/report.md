@@ -60,6 +60,7 @@ already work.
 | 11-24 | Plan hook: how does provider code shape the plan? | **`PlanResource` RPC, opted into per resource type** (`ResourceSchema.custom_plan`) instead of a global capability, so types without a hook cost no RPC. It runs *after* the shim's defaults and plan-hint modifiers and returns the whole plan plus unknown paths and extra `requires_replace` paths. The shim checks that only computed attributes changed, naming the attribute, before Terraform's generic "inconsistent plan" error can fire. Not called on destroy |
 | 11-24 | Defaults | **`default_value` (JSON) on the attribute.** Resources use framework defaults (optional+computed, shown in the plan, at any depth). Provider config has no framework defaults, so the shim fills top-level nulls before validate/configure. Data sources: rejected. In Python, `port: int = 80` *is* the Terraform default |
 | 11-30 | How do users install a provider? | **The user decides how to run it; the author only publishes code.** `polybridge add hello -- uvx hello-provider==0.1.0` puts a launcher for the one `polybridge` binary into Terraform's implied local mirror dir (`~/.terraform.d/plugins/polybridge.local/polybridge/hello/0.1.0/<os>_<arch>/`) and the command into `~/.config/polybridge`; `terraform init` needs no CLI config. The launcher is identical everywhere, so lock-file hashes are too. Rejected: one shared `polybridge` provider for all (Terraform merges two local names with one source into one provider, so resource names get a shared prefix); a command in the `provider {}` block (the schema is needed before config arrives; parsing `.tf` files ourselves is fragile); a PolyBridge registry serving the shim under any name (hosting); runner presets like `runner = "uvx"` (puts each language's package tools in the shim). Version mismatches are caught by the child reporting its version, not by templating the command |
+| 12-18 | Publish providers to the Terraform/OpenTofu registries? | **No.** A registry package has to ship a runnable binary, which means baking in a default runtime command the end user can't choose. That breaks the 11-30 rule that the user decides how a provider runs. Distribution stays: the author publishes an ordinary language package, and users register it with `polybridge add`/`init`. `polybridge release`, registry zips and the registry manifest are dropped |
 | 11-20 | Typed access without SDKs | The SDKs derive schema and types from one declaration. The shim validates every child response against the schema at runtime. A schema→proto export for raw-stub languages is a possible later helper, not core |
 
 ---
@@ -225,7 +226,7 @@ the process group). `Pdeathsig` covers SIGKILL of the shim on Linux.
 |---|---|---|
 | **M0: spike** (now) | `provider.proto`; shim with runtime-built schema, value codec and default planner; child supervisor; raw-stub Python example (`hello_file`); end-to-end with OpenTofu | `tofu apply` creates, updates, replaces, detects drift on and destroys a typed `hello_file` written in Python. D1 confirmed or rejected |
 | **M1: MVP** | Python SDK (decorators, type-hint schema, unknown handling, diagnostics); import; nested attributes; validators ✅; `polybridge` CLI (`add`/`list`/`remove`/`sync` ✅; `init` ✅; `schema` later); acceptance tests on Terraform + OpenTofu; Pulumi "Any Terraform Provider" check | All P0 requirements met; quickstart under 10 minutes |
-| **M2** | TS SDK; plan hook ✅; schema cache + lazy start; `release` (zips, SHA256SUMS, registry manifest, embedded manifest); docs generation; Docker preset | First external provider published to the OpenTofu registry |
+| **M2** | TS SDK; plan hook ✅; schema cache + lazy start; docs generation; Docker preset. No registry distribution (decision 12-18) | First external provider published as a language package and consumed with `polybridge init` |
 | **M3: v1.0** | Ephemeral resources, functions, state upgrades ✅, write-only attributes, timeouts ✅, Windows, protocol frozen at v1 | All P1 requirements met |
 | **M4** | Actions, list resources, identity import, more SDKs, optional Pulumi-provider adapter, optional schema→proto export | — |
 
@@ -619,7 +620,7 @@ and functions. There's no `polybridge` CLI (`init`, `dev`), and the SDK isn't pu
   `dev_overrides`, checks `list`, that `add --version 0.3.0` of 0.1.0 code is refused, that a plan of a `--no-check`
   0.2.0 install fails with the version mismatch, and `remove --version`. 54 checks on both engines for both
   examples; chaos passes.
-- Not done: release builds (embedded manifest, registry zips), `polybridge init`, a project-local plugin directory
+- Not done (registry builds later dropped, see decision 12-18): release builds (embedded manifest, registry zips), `polybridge init`, a project-local plugin directory
   (`terraform.d/plugins` in the working directory). The lock file pins the shim and manifest, not the provider's
   code; pin the package version in the command.
 

@@ -87,7 +87,7 @@ Protocol (JSON-RPC between shim and child).
 | FR-CLI-3 | `polybridge schema` prints the resolved schema (PBP JSON and Terraform's `providers schema -json` shape) | P0 |
 | FR-CLI-4 | `polybridge test` runs the protocol conformance suite and user scenarios against the child **without Terraform** | P1 |
 | FR-CLI-5 | `polybridge docs` generates registry-format docs from the schema and examples | P1 |
-| FR-CLI-6 | `polybridge release` produces per-OS/arch zips, `SHA256SUMS`, GPG signature hooks and `terraform-registry-manifest.json` | P1 |
+| ~~FR-CLI-6~~ | ~~`polybridge release` produces per-OS/arch zips, `SHA256SUMS`, GPG signature hooks and `terraform-registry-manifest.json`~~ Dropped: registry packages force a default runtime the user can't change (see report decision 12-18) | — |
 | FR-CLI-7 | GitHub Actions template for releasing to the registries | P1 |
 
 ## 2. Non-functional requirements
