@@ -100,6 +100,35 @@ class File(Resource):
 - **`update`:** without one, any change that isn't `requires_replace` fails with a message saying so.
 - **Async:** every handler may be `async def`.
 
+## State upgrades
+
+Resources start at schema version `0`. When a release changes the shape of saved state, increase
+`schema_version` and register an upgrader for each older version you support. This is separate from
+the package version users select in Terraform.
+
+```python
+def upgrade_v0(state):
+    state["size_bytes"] = state.pop("size")
+    return state
+
+
+@app.resource("file", schema_version=1, state_upgraders={0: upgrade_v0})
+class File(Resource):
+    path: str
+    size_bytes: int = attr(computed=True)
+    # Keep the resource lifecycle methods here.
+```
+
+Each function upgrades directly to the current schema. For example, at version 2, register separate
+functions for versions 0 and 1. Terraform can call an upgrader before provider configuration or more
+than once, so treat it as a pure transformation of the saved dict. Return every attribute the new
+schema expects, including explicit `None` for absent values. Nested objects follow the same rule.
+JSON fractions are passed to Python as `Decimal` to preserve precision. Raise `ProviderError` to report
+state you cannot migrate.
+
+PolyBridge keeps supported settings from the `timeouts` block and leaves private state to the engine.
+The upgrader receives resource attributes only. It cannot migrate private state.
+
 ## Data sources
 
 ```python

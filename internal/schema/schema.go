@@ -152,6 +152,19 @@ func (s scope) check(a *pbv1.Attribute) error {
 
 // Resource builds a managed resource schema.
 func Resource(rs *pbv1.ResourceSchema) (rschema.Schema, error) {
+	if rs.GetVersion() < 0 {
+		return rschema.Schema{}, fmt.Errorf("resource schema version cannot be negative")
+	}
+	seen := make(map[int64]bool)
+	for _, version := range rs.GetStateUpgradeVersions() {
+		if version < 0 || version >= rs.GetVersion() {
+			return rschema.Schema{}, fmt.Errorf("state upgrade version %d must be older than schema version %d and nonnegative", version, rs.GetVersion())
+		}
+		if seen[version] {
+			return rschema.Schema{}, fmt.Errorf("duplicate state upgrade version %d", version)
+		}
+		seen[version] = true
+	}
 	attrs, err := resourceAttrs(rs.GetBlock().GetAttributes(), scope{kind: kindResource})
 	out := rschema.Schema{
 		Version:             rs.GetVersion(),

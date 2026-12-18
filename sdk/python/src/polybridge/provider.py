@@ -14,9 +14,10 @@ import sys
 import threading
 import time
 import traceback
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Mapping
 from concurrent import futures
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any, TypeVar
 
 import grpc
@@ -30,6 +31,8 @@ from .v1 import provider_pb2_grpc as rpc
 PROTOCOL_VERSION = "1.0"
 
 M = TypeVar("M", bound=type[Model])
+State = dict[str, Any]
+StateUpgrader = Callable[[State], State | Awaitable[State]]
 
 
 # ---------------------------------------------------------------- errors
@@ -268,6 +271,7 @@ class Provider:
         self._version = version
         self._module = _caller_module()
         self.resources: dict[str, type[Resource]] = {}
+        self._state_upgrades: dict[str, tuple[int, dict[int, StateUpgrader]]] = {}
         self.data_sources: dict[str, type[DataSource]] = {}
         self._configure: Callable[..., Any] | None = None
         self.ctx = Context()
@@ -280,11 +284,30 @@ class Provider:
 
     # registration -------------------------------------------------------
 
-    def resource(self, type_name: str) -> Callable[[M], M]:
+    def resource(
+        self,
+        type_name: str,
+        *,
+        schema_version: int = 0,
+        state_upgraders: Mapping[int, StateUpgrader] | None = None,
+    ) -> Callable[[M], M]:
+        """Register a resource, optionally with functions from prior schema versions to the current one."""
+        if type(schema_version) is not int or not 0 <= schema_version < 2**63:
+            raise SchemaError("schema_version must be a nonnegative int64")
+        upgraders = dict(state_upgraders or {})
+        for prior, upgrade in upgraders.items():
+            if type(prior) is not int or not 0 <= prior < schema_version:
+                raise SchemaError(
+                    f"state upgrade version {prior!r} must be nonnegative and below {schema_version}"
+                )
+            if not callable(upgrade):
+                raise SchemaError(f"state upgrader for version {prior} must be callable")
+
         def register(cls: M) -> M:
             if not issubclass(cls, Resource):
                 raise TypeError(f"@resource({type_name!r}): {cls.__name__} must subclass polybridge.Resource")
             self.resources[type_name] = cls
+            self._state_upgrades[type_name] = (schema_version, upgraders)
             return cls
 
         return register
@@ -310,8 +333,11 @@ class Provider:
     def schema(self) -> pb.GetSchemaResponse:
         s = pb.Schema(provider=block(self.config_model, "provider") if self.config_model else pb.Block())
         for name, cls in self.resources.items():
+            version, upgraders = self._state_upgrades.get(name, (0, {}))
             s.resources[name].CopyFrom(
                 pb.ResourceSchema(
+                    version=version,
+                    state_upgrade_versions=sorted(upgraders),
                     description=_doc(cls),
                     block=block(cls, "resource"),
                     custom_plan=_planner_of(cls) is not None,
@@ -584,6 +610,31 @@ class Servicer(rpc.ProviderServiceServicer):
 
         return self._handle(pb.ImportResourceResponse, "import", body, context)
 
+    def UpgradeResourceState(self, request, context):
+        def body(ctx: Context) -> dict[str, Any]:
+            cls = self._resource(request.type)
+            _, upgraders = self.p._state_upgrades.get(request.type, (0, {}))
+            upgrade = upgraders.get(request.prior_version)
+            if upgrade is None:
+                raise ProviderError(
+                    f"{cls.__name__} does not support upgrading state from version {request.prior_version}"
+                )
+            try:
+                prior = json.loads(request.prior_state, parse_float=Decimal)
+            except ValueError as e:
+                raise ProviderError("Invalid saved state JSON", str(e)) from e
+            if not isinstance(prior, dict):
+                raise ProviderError("Expected a saved state object")
+            state = self._call("state upgrade", lambda: upgrade(prior), ctx)
+            if not isinstance(state, dict):
+                raise ProviderError("State upgrader must return a complete state dict")
+            try:
+                return {"state": json.dumps(state, default=_state_number, allow_nan=False).encode()}
+            except (TypeError, ValueError) as e:
+                raise ProviderError("State upgrader returned invalid JSON", str(e)) from e
+
+        return self._handle(pb.UpgradeResourceStateResponse, "state upgrade", body, context)
+
     def PlanResource(self, request, context):
         def body(ctx: Context) -> dict[str, Any]:
             cls = self._resource(request.type)
@@ -653,6 +704,12 @@ class Servicer(rpc.ProviderServiceServicer):
             return {"state": self._result(cls, out, cfg, what)}
 
         return self._handle(pb.ReadDataSourceResponse, "read", body, context)
+
+
+def _state_number(value: Any) -> str:
+    if isinstance(value, Decimal) and value.is_finite():
+        return str(value)
+    raise TypeError(f"Cannot encode {type(value).__name__} in upgraded state")
 
 
 def _caller_module() -> str:

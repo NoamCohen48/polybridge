@@ -133,10 +133,23 @@ func FromJSON(data []byte, typ tftypes.Type) (tftypes.Value, error) {
 	return FromJSONWithUnknown(data, typ, nil)
 }
 
+// FromCompleteJSON requires explicit values (including nulls) for every object
+// attribute, so an upgrade cannot silently drop fields by omitting them.
+func FromCompleteJSON(data []byte, typ tftypes.Type) (tftypes.Value, error) {
+	if !json.Valid(data) {
+		return tftypes.Value{}, fmt.Errorf("invalid JSON; expected a complete state object")
+	}
+	return fromJSON(data, typ, nil, true)
+}
+
 // FromJSONWithUnknown is FromJSON, except that the values at `unknown` become
 // unknown, whatever the JSON holds there (normally null). Every path must
 // exist in the value, and the root cannot be unknown.
 func FromJSONWithUnknown(data []byte, typ tftypes.Type, unknown []*pbv1.Path) (tftypes.Value, error) {
+	return fromJSON(data, typ, unknown, false)
+}
+
+func fromJSON(data []byte, typ tftypes.Type, unknown []*pbv1.Path, complete bool) (tftypes.Value, error) {
 	marks := map[string]bool{}
 	for _, p := range unknown {
 		if len(p.GetSteps()) == 0 {
@@ -156,7 +169,7 @@ func FromJSONWithUnknown(data []byte, typ tftypes.Type, unknown []*pbv1.Path) (t
 	if dec.More() {
 		return tftypes.Value{}, fmt.Errorf("invalid JSON: trailing data after value")
 	}
-	v, err := fromGo(x, typ, nil, marks)
+	v, err := fromGo(x, typ, nil, marks, complete)
 	if err != nil {
 		return tftypes.Value{}, err
 	}
@@ -168,7 +181,7 @@ func FromJSONWithUnknown(data []byte, typ tftypes.Type, unknown []*pbv1.Path) (t
 
 // fromGo converts x; marks holds the unknown paths not yet reached (each is
 // removed when found).
-func fromGo(x any, typ tftypes.Type, path []*pbv1.Path_Step, marks map[string]bool) (tftypes.Value, error) {
+func fromGo(x any, typ tftypes.Type, path []*pbv1.Path_Step, marks map[string]bool, complete bool) (tftypes.Value, error) {
 	at := func(format string, args ...any) error {
 		return fmt.Errorf("%s: %s", FormatPath(&pbv1.Path{Steps: path}), fmt.Sprintf(format, args...))
 	}
@@ -222,7 +235,7 @@ func fromGo(x any, typ tftypes.Type, path []*pbv1.Path_Step, marks map[string]bo
 		}
 		elems := make([]tftypes.Value, len(arr))
 		for i, e := range arr {
-			v, err := fromGo(e, elemType, append(path, indexStep(int64(i))), marks)
+			v, err := fromGo(e, elemType, append(path, indexStep(int64(i))), marks, complete)
 			if err != nil {
 				return tftypes.Value{}, err
 			}
@@ -242,7 +255,7 @@ func fromGo(x any, typ tftypes.Type, path []*pbv1.Path_Step, marks map[string]bo
 		elemType := typ.(tftypes.Map).ElementType
 		elems := make(map[string]tftypes.Value, len(obj))
 		for k, e := range obj {
-			v, err := fromGo(e, elemType, append(path, keyStep(k)), marks)
+			v, err := fromGo(e, elemType, append(path, keyStep(k)), marks, complete)
 			if err != nil {
 				return tftypes.Value{}, err
 			}
@@ -262,7 +275,11 @@ func fromGo(x any, typ tftypes.Type, path []*pbv1.Path_Step, marks map[string]bo
 		}
 		attrs := make(map[string]tftypes.Value, len(ot.AttributeTypes))
 		for k, attrType := range ot.AttributeTypes {
-			v, err := fromGo(obj[k], attrType, append(path, attrStep(k)), marks)
+			value, exists := obj[k]
+			if complete && !exists {
+				return tftypes.Value{}, at("missing attribute %q", k)
+			}
+			v, err := fromGo(value, attrType, append(path, attrStep(k)), marks, complete)
 			if err != nil {
 				return tftypes.Value{}, err
 			}

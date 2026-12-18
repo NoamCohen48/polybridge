@@ -74,6 +74,24 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
+func TestCompleteStateRequiresNestedAttributes(t *testing.T) {
+	data, _, err := ToJSON(fullValue())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := FromCompleteJSON(data, objType); err != nil {
+		t.Fatalf("explicit null should be accepted: %v", err)
+	}
+	for invalid, want := range map[string]string{
+		strings.Replace(string(data), `"nested":{"x":null}`, `"nested":{}`, 1): `nested: missing attribute "x"`,
+		string(data) + "]": "invalid JSON",
+	} {
+		if _, err := FromCompleteJSON([]byte(invalid), objType); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	}
+}
+
 func TestUnknownsBecomeNullWithPaths(t *testing.T) {
 	v := tftypes.NewValue(objType, map[string]tftypes.Value{
 		"name":  tftypes.NewValue(tftypes.String, tftypes.UnknownValue),

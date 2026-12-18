@@ -2,8 +2,12 @@
 
 Only Python has an SDK so far, but any language with gRPC works. Generate server stubs from
 [`protocol/polybridge/v1/provider.proto`](../protocol/polybridge/v1/provider.proto) with your language's usual
-`protoc` plugin and implement `ProviderService`. [`examples/hello-python`](../examples/hello-python/provider.py) is
-a complete provider written this way, with no SDK: read it next to this page.
+`protoc` plugin or binding generator and implement `ProviderService`.
+
+- [Tiny TypeScript provider](../examples/hello-typescript/README.md) implements one read-only data source using
+  generated TypeScript bindings and Node gRPC.
+- [Raw Python provider](../examples/hello-python/provider.py) implements managed resources and data sources
+  using generated Python stubs.
 
 ## The contract
 
@@ -32,6 +36,7 @@ Write logs to stdout or stderr. The shim forwards each line to Terraform's log (
 | `ConfigureProvider` | Once, with the `provider {}` block | yes |
 | `CreateResource`, `ReadResource`, `UpdateResource`, `DeleteResource` | The resource lifecycle | yes, for resources |
 | `ReadDataSource` | Data sources | yes, for data sources |
+| `UpgradeResourceState` | Before using state saved under an older schema | If the resource advertises the stored version |
 | `ImportResource` | `terraform import` | if `capabilities.import_resource` |
 | `ValidateProviderConfig`, `ValidateResourceConfig`, `ValidateDataSourceConfig` | Plan time, for custom checks | if `capabilities.validate_config` |
 | `PlanResource` | Plan, for types with `custom_plan` | if a resource sets `custom_plan` |
@@ -82,6 +87,18 @@ Return diagnostics for errors users should see. A gRPC error status is reported 
 
 `ReadResource` signals that the object is gone with `not_found: true`. Terraform drops it from state and plans to
 create it again.
+
+## State upgrades
+
+Set the managed resource's `ResourceSchema.version` and advertise its supported prior versions in
+`state_upgrade_versions`. For a saved version in that list, the shim sends `type`, `prior_version`, and
+`prior_state` to `UpgradeResourceState`. The prior state is the engine's saved JSON object, so it can
+contain renamed fields or old types. Legacy flatmap state is outside this protocol.
+
+Return a complete JSON object matching the current schema, including explicit nulls. Every advertised
+version upgrades directly to the current one. The shim validates the result before handing it back to
+the engine and handles the `timeouts` block outside the provider. The request does not carry private state
+or provider configuration, so the handler should be a repeatable transformation of the saved JSON.
 
 ## Optional features
 

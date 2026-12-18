@@ -226,7 +226,7 @@ the process group). `Pdeathsig` covers SIGKILL of the shim on Linux.
 | **M0: spike** (now) | `provider.proto`; shim with runtime-built schema, value codec and default planner; child supervisor; raw-stub Python example (`hello_file`); end-to-end with OpenTofu | `tofu apply` creates, updates, replaces, detects drift on and destroys a typed `hello_file` written in Python. D1 confirmed or rejected |
 | **M1: MVP** | Python SDK (decorators, type-hint schema, unknown handling, diagnostics); import; nested attributes; validators ✅; `polybridge` CLI (`add`/`list`/`remove`/`sync` ✅; `init` ✅; `schema` later); acceptance tests on Terraform + OpenTofu; Pulumi "Any Terraform Provider" check | All P0 requirements met; quickstart under 10 minutes |
 | **M2** | TS SDK; plan hook ✅; schema cache + lazy start; `release` (zips, SHA256SUMS, registry manifest, embedded manifest); docs generation; Docker preset | First external provider published to the OpenTofu registry |
-| **M3: v1.0** | Ephemeral resources, functions, state upgrades, write-only attributes, timeouts, Windows, protocol frozen at v1 | All P1 requirements met |
+| **M3: v1.0** | Ephemeral resources, functions, state upgrades ✅, write-only attributes, timeouts ✅, Windows, protocol frozen at v1 | All P1 requirements met |
 | **M4** | Actions, list resources, identity import, more SDKs, optional Pulumi-provider adapter, optional schema→proto export | — |
 
 ---
@@ -661,3 +661,28 @@ Fix:
   the preview without a PolyBridge checkout on the consumer machine.
 - The repository and preview packages use Apache-2.0. Public distribution is deferred. State migrations
   and a supported version matrix are work for production use.
+
+### 2026-12-18: TypeScript protocol example
+
+`examples/hello-typescript` implements one read-only data source directly against the shared protobuf
+service using generated TypeScript types and Node gRPC. The example exercises the same Unix socket,
+dynamic schema, and JSON state encoding as the Python providers.
+
+### 2026-12-18: resource state upgrades
+
+Managed resources can advertise prior schema versions and implement `UpgradeResourceState`.
+The shim sends the saved JSON to the provider before refresh, checks that the returned state
+contains all attributes in the current schema, and carries forward supported operation timeouts.
+The Python SDK exposes this as `@app.resource(..., schema_version=..., state_upgraders={...})`.
+A migration can jump directly from any advertised version to the current one. Provider private
+state stays with the engine.
+
+### 2026-12-18: CI
+
+`.github/workflows/ci.yml` splits verification into four jobs: Go shim (buf lint, vet, gofmt, unit
+tests, a 30 s codec fuzz), Python SDK (ruff, pytest), and an end-to-end job per engine (Terraform
+1.17.2, OpenTofu 1.13.9) that runs both Python lifecycles, the state upgrade, the TypeScript data
+source and the SIGKILL orphan test. `make e2e` takes `ENGINES=` and `make chaos` takes
+`CHAOS_ENGINE=` so each job tests exactly one engine. Tool versions are pinned to the ones verified
+locally. The repo has no remote yet, so the workflow has only been exercised through the same make
+targets on a local machine.

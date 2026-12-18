@@ -1,0 +1,17 @@
+{
+  "name": "polybridge-hello-typescript",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "proto-loader-gen-types --grpcLib=@grpc/grpc-js --keepCase --outDir=gen ../../protocol/polybridge/v1/provider.proto && tsc"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "1.14.7",
+    "@grpc/proto-loader": "0.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}

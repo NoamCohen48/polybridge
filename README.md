@@ -111,19 +111,26 @@ Terraform/OpenTofu ──tfplugin6──▶ shim (Go, terraform-provider-<name>)
 
 ## Try the example
 
-Requirements: Go, [uv](https://docs.astral.sh/uv/), and `tofu` or `terraform` (on PATH or in `.tools/bin`).
+Requirements: Go, [uv](https://docs.astral.sh/uv/), npm (for the TypeScript example), and `tofu` or `terraform` (on PATH or in `.tools/bin`).
 
 ```bash
 make gen          # Go + Python stubs from the .proto
 make test         # Go and Python unit tests
-make e2e          # polybridge sync + init, then create / update / nested / drift / replace / import / destroy,
-                  # both examples, tofu + terraform. HOME is sandboxed in .build/: your ~/.terraform.d is untouched
+make e2e          # polybridge init, then create / update / nested / drift / replace / import / destroy for both
+                  # Python examples, a state upgrade, and the TypeScript data source, on tofu + terraform.
+                  # HOME is sandboxed in .build/: your ~/.terraform.d is untouched. ENGINES=terraform picks one
 make chaos        # SIGKILL the shim mid-plan; checks the Python process dies too
 ```
 
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same targets as separate jobs: the Go shim
+(`lint-go test-go fuzz`), the Python SDK (`lint-python test-python`), and one end-to-end job per engine
+(`e2e chaos`) against real Terraform and OpenTofu binaries.
+
 There are two implementations of the same `hello` provider, and both pass the same scenario:
 [`examples/hello-python-sdk`](examples/hello-python-sdk/src/hello_provider_sdk/__init__.py) uses the SDK, and
-[`examples/hello-python`](examples/hello-python/provider.py) uses raw `protoc` stubs, the path any language can take.
+[`examples/hello-python`](examples/hello-python/provider.py) uses raw `protoc` stubs. The
+[tiny TypeScript example](examples/hello-typescript/README.md) implements a data source directly against the
+same protobuf service.
 
 ## Layout
 

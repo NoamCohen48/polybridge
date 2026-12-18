@@ -64,6 +64,11 @@ class ProviderServiceStub:
                 request_serializer=polybridge_dot_v1_dot_provider__pb2.DeleteResourceRequest.SerializeToString,
                 response_deserializer=polybridge_dot_v1_dot_provider__pb2.DeleteResourceResponse.FromString,
                 _registered_method=True)
+        self.UpgradeResourceState = channel.unary_unary(
+                '/polybridge.v1.ProviderService/UpgradeResourceState',
+                request_serializer=polybridge_dot_v1_dot_provider__pb2.UpgradeResourceStateRequest.SerializeToString,
+                response_deserializer=polybridge_dot_v1_dot_provider__pb2.UpgradeResourceStateResponse.FromString,
+                _registered_method=True)
         self.ImportResource = channel.unary_unary(
                 '/polybridge.v1.ProviderService/ImportResource',
                 request_serializer=polybridge_dot_v1_dot_provider__pb2.ImportResourceRequest.SerializeToString,
@@ -135,6 +140,14 @@ class ProviderServiceServicer:
 
     def DeleteResource(self, request, context):
         """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def UpgradeResourceState(self, request, context):
+        """Upgrade saved state before configuring or refreshing the resource.
+        Called only for versions advertised by ResourceSchema.state_upgrade_versions.
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -221,6 +234,11 @@ def add_ProviderServiceServicer_to_server(servicer, server):
                     servicer.DeleteResource,
                     request_deserializer=polybridge_dot_v1_dot_provider__pb2.DeleteResourceRequest.FromString,
                     response_serializer=polybridge_dot_v1_dot_provider__pb2.DeleteResourceResponse.SerializeToString,
+            ),
+            'UpgradeResourceState': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpgradeResourceState,
+                    request_deserializer=polybridge_dot_v1_dot_provider__pb2.UpgradeResourceStateRequest.FromString,
+                    response_serializer=polybridge_dot_v1_dot_provider__pb2.UpgradeResourceStateResponse.SerializeToString,
             ),
             'ImportResource': grpc.unary_unary_rpc_method_handler(
                     servicer.ImportResource,
@@ -415,6 +433,33 @@ class ProviderService:
             '/polybridge.v1.ProviderService/DeleteResource',
             polybridge_dot_v1_dot_provider__pb2.DeleteResourceRequest.SerializeToString,
             polybridge_dot_v1_dot_provider__pb2.DeleteResourceResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def UpgradeResourceState(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/polybridge.v1.ProviderService/UpgradeResourceState',
+            polybridge_dot_v1_dot_provider__pb2.UpgradeResourceStateRequest.SerializeToString,
+            polybridge_dot_v1_dot_provider__pb2.UpgradeResourceStateResponse.FromString,
             options,
             channel_credentials,
             insecure,

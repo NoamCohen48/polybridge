@@ -46,6 +46,7 @@ const (
 	ProviderService_ReadResource_FullMethodName             = "/polybridge.v1.ProviderService/ReadResource"
 	ProviderService_UpdateResource_FullMethodName           = "/polybridge.v1.ProviderService/UpdateResource"
 	ProviderService_DeleteResource_FullMethodName           = "/polybridge.v1.ProviderService/DeleteResource"
+	ProviderService_UpgradeResourceState_FullMethodName     = "/polybridge.v1.ProviderService/UpgradeResourceState"
 	ProviderService_ImportResource_FullMethodName           = "/polybridge.v1.ProviderService/ImportResource"
 	ProviderService_ReadDataSource_FullMethodName           = "/polybridge.v1.ProviderService/ReadDataSource"
 	ProviderService_ValidateProviderConfig_FullMethodName   = "/polybridge.v1.ProviderService/ValidateProviderConfig"
@@ -68,6 +69,9 @@ type ProviderServiceClient interface {
 	ReadResource(ctx context.Context, in *ReadResourceRequest, opts ...grpc.CallOption) (*ReadResourceResponse, error)
 	UpdateResource(ctx context.Context, in *UpdateResourceRequest, opts ...grpc.CallOption) (*UpdateResourceResponse, error)
 	DeleteResource(ctx context.Context, in *DeleteResourceRequest, opts ...grpc.CallOption) (*DeleteResourceResponse, error)
+	// Upgrade saved state before configuring or refreshing the resource.
+	// Called only for versions advertised by ResourceSchema.state_upgrade_versions.
+	UpgradeResourceState(ctx context.Context, in *UpgradeResourceStateRequest, opts ...grpc.CallOption) (*UpgradeResourceStateResponse, error)
 	// Optional: only called when capabilities.import_resource is true.
 	ImportResource(ctx context.Context, in *ImportResourceRequest, opts ...grpc.CallOption) (*ImportResourceResponse, error)
 	// Data sources.
@@ -158,6 +162,16 @@ func (c *providerServiceClient) DeleteResource(ctx context.Context, in *DeleteRe
 	return out, nil
 }
 
+func (c *providerServiceClient) UpgradeResourceState(ctx context.Context, in *UpgradeResourceStateRequest, opts ...grpc.CallOption) (*UpgradeResourceStateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpgradeResourceStateResponse)
+	err := c.cc.Invoke(ctx, ProviderService_UpgradeResourceState_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *providerServiceClient) ImportResource(ctx context.Context, in *ImportResourceRequest, opts ...grpc.CallOption) (*ImportResourceResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ImportResourceResponse)
@@ -232,6 +246,9 @@ type ProviderServiceServer interface {
 	ReadResource(context.Context, *ReadResourceRequest) (*ReadResourceResponse, error)
 	UpdateResource(context.Context, *UpdateResourceRequest) (*UpdateResourceResponse, error)
 	DeleteResource(context.Context, *DeleteResourceRequest) (*DeleteResourceResponse, error)
+	// Upgrade saved state before configuring or refreshing the resource.
+	// Called only for versions advertised by ResourceSchema.state_upgrade_versions.
+	UpgradeResourceState(context.Context, *UpgradeResourceStateRequest) (*UpgradeResourceStateResponse, error)
 	// Optional: only called when capabilities.import_resource is true.
 	ImportResource(context.Context, *ImportResourceRequest) (*ImportResourceResponse, error)
 	// Data sources.
@@ -279,6 +296,9 @@ func (UnimplementedProviderServiceServer) UpdateResource(context.Context, *Updat
 }
 func (UnimplementedProviderServiceServer) DeleteResource(context.Context, *DeleteResourceRequest) (*DeleteResourceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteResource not implemented")
+}
+func (UnimplementedProviderServiceServer) UpgradeResourceState(context.Context, *UpgradeResourceStateRequest) (*UpgradeResourceStateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpgradeResourceState not implemented")
 }
 func (UnimplementedProviderServiceServer) ImportResource(context.Context, *ImportResourceRequest) (*ImportResourceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ImportResource not implemented")
@@ -427,6 +447,24 @@ func _ProviderService_DeleteResource_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProviderService_UpgradeResourceState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpgradeResourceStateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProviderServiceServer).UpgradeResourceState(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProviderService_UpgradeResourceState_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProviderServiceServer).UpgradeResourceState(ctx, req.(*UpgradeResourceStateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ProviderService_ImportResource_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ImportResourceRequest)
 	if err := dec(in); err != nil {
@@ -565,6 +603,10 @@ var ProviderService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteResource",
 			Handler:    _ProviderService_DeleteResource_Handler,
+		},
+		{
+			MethodName: "UpgradeResourceState",
+			Handler:    _ProviderService_UpgradeResourceState_Handler,
 		},
 		{
 			MethodName: "ImportResource",

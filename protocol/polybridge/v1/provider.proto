@@ -38,6 +38,10 @@ service ProviderService {
   rpc UpdateResource(UpdateResourceRequest) returns (UpdateResourceResponse);
   rpc DeleteResource(DeleteResourceRequest) returns (DeleteResourceResponse);
 
+  // Upgrade saved state before configuring or refreshing the resource.
+  // Called only for versions advertised by ResourceSchema.state_upgrade_versions.
+  rpc UpgradeResourceState(UpgradeResourceStateRequest) returns (UpgradeResourceStateResponse);
+
   // Optional: only called when capabilities.import_resource is true.
   rpc ImportResource(ImportResourceRequest) returns (ImportResourceResponse);
 
@@ -99,6 +103,7 @@ message Schema {
 }
 
 message ResourceSchema {
+  // Version of the resource's state schema, independent of provider_version.
   int64 version = 1;
   string description = 2;
   Block block = 3;
@@ -107,6 +112,8 @@ message ResourceSchema {
   // Operations users may limit with a `timeouts { create = "30m" }` block.
   // Unset: no timeouts block, and operations have no deadline.
   Timeouts timeouts = 5;
+  // Prior state versions that UpgradeResourceState can upgrade directly to version.
+  repeated int64 state_upgrade_versions = 6;
 }
 
 // Default durations in Go syntax ("90s", "20m", "1h30m"). An operation left
@@ -304,6 +311,20 @@ message ConfigureProviderResponse {
 }
 
 // ---------------------------------------------------------------- resources
+
+message UpgradeResourceStateRequest {
+  string type = 1;
+  int64 prior_version = 2;
+  // The saved JSON object as written by the engine, before applying the
+  // current schema. Shim-managed metadata (such as timeouts) is omitted.
+  bytes prior_state = 3;
+}
+
+message UpgradeResourceStateResponse {
+  // The complete, known state matching the current resource schema.
+  bytes state = 1;
+  repeated Diagnostic diagnostics = 2;
+}
 
 message CreateResourceRequest {
   string type = 1;

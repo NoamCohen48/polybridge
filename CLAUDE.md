@@ -29,4 +29,5 @@ Write Terraform/OpenTofu providers in any language: a generic Go shim (`cmd/`, `
 - `make e2e`: `polybridge sync` + `init`, then the full lifecycle for every example against real OpenTofu and Terraform
   (binaries in `.tools/bin` or on PATH), with `HOME` sandboxed in `.build/`.
   One example: `scripts/e2e.sh tofu hello-python-sdk`
-- `make chaos`: SIGKILL the shim mid-plan and check the child process tree dies
+- `make chaos`: SIGKILL the shim mid-plan and check the child process tree dies. Run e2e for the same
+  engine first. OpenTofu is the default and `CHAOS_ENGINE=terraform` selects Terraform.

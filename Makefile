@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 export PATH := $(HOME)/go/bin:$(PATH)
 
-.PHONY: all gen gen-go gen-python lint build preview test test-go test-python fuzz e2e chaos check clean
+.PHONY: all gen gen-go gen-python lint lint-go lint-python build preview test test-go test-python fuzz e2e chaos check clean
 
 PREVIEW_VERSION ?= 0.1.0
 PREVIEW_DIR = $(CURDIR)/.build/preview/$(PREVIEW_VERSION)
@@ -9,6 +9,8 @@ PREVIEW_PLATFORM = $(shell go env GOOS)_$(shell go env GOARCH)
 
 PROTO_PY = uv run --frozen python -m grpc_tools.protoc -I $(CURDIR)/protocol polybridge/v1/provider.proto
 EXAMPLES = hello-python hello-python-sdk
+ENGINES ?= tofu terraform
+CHAOS_ENGINE ?= tofu
 
 all: gen build test
 
@@ -25,10 +27,14 @@ gen-python:
 	cd examples/hello-python && uv sync --frozen --quiet && mkdir -p gen && \
 	  $(PROTO_PY) --python_out=gen --grpc_python_out=gen --pyi_out=gen
 
-lint:
+lint: lint-go lint-python
+
+lint-go:
 	buf lint
 	go vet ./...
 	test -z "$$(gofmt -l cmd internal)" || (gofmt -l cmd internal; exit 1)
+
+lint-python:
 	cd sdk/python && uv run --frozen ruff check && uv run --frozen ruff format --check
 	cd examples/hello-python-sdk && uv run --frozen ruff check && uv run --frozen ruff format --check
 
@@ -57,10 +63,15 @@ fuzz:
 
 ## End-to-end against real engines (binaries from .tools/bin or PATH)
 e2e:
-	for ex in $(EXAMPLES); do for e in tofu terraform; do scripts/e2e.sh $$e $$ex || exit 1; done; done
+	npm --prefix examples/hello-typescript ci --ignore-scripts
+	npm --prefix examples/hello-typescript run build
+	for e in $(ENGINES); do \
+	  for ex in $(EXAMPLES); do scripts/e2e.sh $$e $$ex || exit 1; done; \
+	  scripts/state-upgrade.sh $$e && scripts/typescript-e2e.sh $$e || exit 1; \
+	done
 
 chaos:
-	for ex in $(EXAMPLES); do scripts/chaos.sh tofu $$ex || exit 1; done
+	for ex in $(EXAMPLES); do scripts/chaos.sh $(CHAOS_ENGINE) $$ex || exit 1; done
 
 check: lint test e2e chaos
 

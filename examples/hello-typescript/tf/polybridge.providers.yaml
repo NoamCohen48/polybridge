@@ -1,0 +1,3 @@
+providers:
+  greeting:
+    from: ../polybridge.yaml

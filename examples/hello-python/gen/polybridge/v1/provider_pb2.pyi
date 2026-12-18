@@ -62,18 +62,20 @@ class Schema(_message.Message):
     def __init__(self, provider: _Optional[_Union[Block, _Mapping]] = ..., resources: _Optional[_Mapping[str, ResourceSchema]] = ..., data_sources: _Optional[_Mapping[str, ResourceSchema]] = ...) -> None: ...
 
 class ResourceSchema(_message.Message):
-    __slots__ = ("version", "description", "block", "custom_plan", "timeouts")
+    __slots__ = ("version", "description", "block", "custom_plan", "timeouts", "state_upgrade_versions")
     VERSION_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     BLOCK_FIELD_NUMBER: _ClassVar[int]
     CUSTOM_PLAN_FIELD_NUMBER: _ClassVar[int]
     TIMEOUTS_FIELD_NUMBER: _ClassVar[int]
+    STATE_UPGRADE_VERSIONS_FIELD_NUMBER: _ClassVar[int]
     version: int
     description: str
     block: Block
     custom_plan: bool
     timeouts: Timeouts
-    def __init__(self, version: _Optional[int] = ..., description: _Optional[str] = ..., block: _Optional[_Union[Block, _Mapping]] = ..., custom_plan: _Optional[bool] = ..., timeouts: _Optional[_Union[Timeouts, _Mapping]] = ...) -> None: ...
+    state_upgrade_versions: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, version: _Optional[int] = ..., description: _Optional[str] = ..., block: _Optional[_Union[Block, _Mapping]] = ..., custom_plan: _Optional[bool] = ..., timeouts: _Optional[_Union[Timeouts, _Mapping]] = ..., state_upgrade_versions: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class Timeouts(_message.Message):
     __slots__ = ("create", "read", "update", "delete")
@@ -323,6 +325,24 @@ class ConfigureProviderResponse(_message.Message):
     DIAGNOSTICS_FIELD_NUMBER: _ClassVar[int]
     diagnostics: _containers.RepeatedCompositeFieldContainer[Diagnostic]
     def __init__(self, diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
+
+class UpgradeResourceStateRequest(_message.Message):
+    __slots__ = ("type", "prior_version", "prior_state")
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    PRIOR_VERSION_FIELD_NUMBER: _ClassVar[int]
+    PRIOR_STATE_FIELD_NUMBER: _ClassVar[int]
+    type: str
+    prior_version: int
+    prior_state: bytes
+    def __init__(self, type: _Optional[str] = ..., prior_version: _Optional[int] = ..., prior_state: _Optional[bytes] = ...) -> None: ...
+
+class UpgradeResourceStateResponse(_message.Message):
+    __slots__ = ("state", "diagnostics")
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    DIAGNOSTICS_FIELD_NUMBER: _ClassVar[int]
+    state: bytes
+    diagnostics: _containers.RepeatedCompositeFieldContainer[Diagnostic]
+    def __init__(self, state: _Optional[bytes] = ..., diagnostics: _Optional[_Iterable[_Union[Diagnostic, _Mapping]]] = ...) -> None: ...
 
 class CreateResourceRequest(_message.Message):
     __slots__ = ("type", "planned", "config", "unknown")

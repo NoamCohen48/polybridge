@@ -1,0 +1,77 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  shim:
+    name: Go shim
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: bufbuild/buf-action@v1
+        with:
+          version: '1.76.0'
+          setup_only: true
+      - name: Lint and run Go unit tests
+        run: make lint-go test-go
+      - name: Fuzz the state codec
+        run: make fuzz
+
+  sdk-python:
+    name: Python SDK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.14'
+          python-version: '3.12'
+      - name: Lint and run Python SDK unit tests
+        run: make lint-python test-python
+
+  e2e:
+    name: End to end (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [terraform, tofu]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.14'
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.15.0'
+      - uses: hashicorp/setup-terraform@v4
+        if: matrix.engine == 'terraform'
+        with:
+          terraform_version: '1.17.2'
+          terraform_wrapper: false
+      - uses: opentofu/setup-opentofu@v2
+        if: matrix.engine == 'tofu'
+        with:
+          tofu_version: '1.13.9'
+          tofu_wrapper: false
+      - name: Run provider integration tests
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: make e2e chaos ENGINES="$ENGINE" CHAOS_ENGINE="$ENGINE"
