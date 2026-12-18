@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
@@ -17,17 +18,26 @@ import (
 func checkIdentity(m *manifest.Manifest, resp *pbv1.GetSchemaResponse) error {
 	cmd := strings.Join(m.Runtime.Command, " ")
 	if got, want := resp.GetProviderName(), m.Provider.Name; got != "" && want != "" && got != want {
-		return fmt.Errorf("polybridge: this is the %q provider, but `%s` started the %q provider. Check runtime.command in %s",
-			want, cmd, got, m.Source)
+		return fmt.Errorf("polybridge: this is the %q provider, but `%s` started the %q provider. Check the command%s",
+			want, cmd, got, manifestNote(m, " in "))
 	}
 	if got, want := resp.GetProviderVersion(), m.Provider.Version; got != "" && want != "" && got != want {
 		name := m.Provider.Name
 		return fmt.Errorf("polybridge: version mismatch: Terraform is using %s %s, but `%s` started %s %s.\n\n"+
 			"Make the command run %s %s (e.g. pin the package version in it), or install %s %s instead "+
-			"(polybridge add %s --version %s -- ...) and use that version in required_providers.\nManifest: %s",
-			name, want, cmd, name, got, name, want, name, got, name, got, m.Source)
+			"(polybridge add %s --version %s -- ...) and use that version in required_providers.%s",
+			name, want, cmd, name, got, name, want, name, got, name, got, manifestNote(m, "\nManifest: "))
 	}
 	return nil
+}
+
+// manifestNote names the manifest file behind m, after prefix. It is empty when m
+// didn't come from a file, as during `polybridge add`'s check.
+func manifestNote(m *manifest.Manifest, prefix string) string {
+	if !filepath.IsAbs(m.Source) {
+		return ""
+	}
+	return prefix + m.Source
 }
 
 // Info describes a provider found by Probe.

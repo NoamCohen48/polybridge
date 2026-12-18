@@ -709,3 +709,12 @@ from `main`). The landing page is a custom Astro page with two tracks, provider 
 docs sidebar follows the same split. Design tokens (cool paper, ink, one cobalt accent; Bricolage Grotesque,
 IBM Plex Sans and Mono) live in `site/src/styles/tokens.css` and are shared with the Starlight theme. One
 source for the docs avoids drift: there is no `docs/` folder any more.
+
+### 2026-12-19: landing page and docs restructure
+
+The landing page was cut to a headline that cycles through languages, two buttons, and one code example; no
+feature lists. The docs now separate the language-neutral author guide (`writing-providers`: protocol
+contract, dev loop, e2e testing, publishing) from per-SDK pages under `sdks/<language>/` (Python: quickstart,
+guide, reference), and troubleshooting has its own page. A review that ran the tutorial for real found that
+`--cwd` in the dev-loop commands moved provider files into the checkout, so the docs now use
+`uv run --project <checkout>` with no `--cwd`. Release steps moved to `CONTRIBUTING.md`.

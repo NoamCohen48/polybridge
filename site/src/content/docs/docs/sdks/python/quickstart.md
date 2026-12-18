@@ -1,32 +1,24 @@
 ---
-title: Your first provider
+title: Python quickstart
+sidebar:
+  label: Quickstart
 description: Write a Python provider with one resource, register it with polybridge, and apply it with Terraform.
 ---
 
 You'll write a small provider with one resource, `hello_file`, install it, and apply it with Terraform or
 OpenTofu.
 
-**You need:** [uv](https://docs.astral.sh/uv/), `terraform` or `tofu`, and Go 1.27+ if you install with `go install`.
+**You need:** [uv](https://docs.astral.sh/uv/) and `terraform` or `tofu`.
 
 ## 1. Install the `polybridge` binary
 
-Download the Linux archive for your machine from
-[GitHub Releases](https://github.com/NoamCohen48/polybridge/releases) and put `polybridge` on your `PATH`, or
-install it with Go:
-
-```bash
-go install github.com/NoamCohen48/polybridge/cmd/polybridge@latest   # lands in $(go env GOPATH)/bin
-polybridge version
-```
+Follow [Install](../../../install/) and check that `polybridge version` works.
 
 The SDK isn't on PyPI yet, so you also need a checkout for step 2:
 
 ```bash
 git clone https://github.com/NoamCohen48/polybridge.git
 ```
-
-This one binary is both the CLI and the shim that Terraform runs. Terraform finds it through `PATH`, so it must be
-on the `PATH` Terraform sees, or set `POLYBRIDGE_BIN=/full/path/to/polybridge`.
 
 ## 2. Create the provider
 
@@ -126,6 +118,9 @@ resource "hello_file" "greeting" {
 ```console
 $ terraform init
 - Installing polybridge.local/polybridge/hello v0.1.0...
+...
+Warning: Incomplete lock file information for providers
+...
 $ terraform apply
   + resource "hello_file" "greeting" {
       + content = <<-EOT
@@ -140,6 +135,9 @@ $ cat greeting.txt
 hello from python
 ```
 
+`init` warns that the lock file only has checksums for your platform. You can ignore that: the launcher is the
+same file on every platform, so the checksum matches everywhere.
+
 Now try the rest of the lifecycle:
 
 - Edit `content` and apply: an in-place update.
@@ -151,19 +149,19 @@ The provider runs in Terraform's working directory, so `greeting.txt` lands next
 
 ## 5. Change the code
 
-With `uvx --from <directory>`, uvx caches the build of your package, so pick up edits with
-`uvx --reinstall …`, or install the provider from your checkout instead:
+`uvx` caches the build of your package, so your edits don't show up yet. Install the provider from your checkout
+instead:
 
 ```bash
-polybridge add hello --cwd ../hello-provider -- uv run hello-provider
+polybridge add hello -- uv run --project "$(realpath ../hello-provider)" hello-provider
 ```
 
-`uv run` uses the project's own environment and always runs the current code. That's the usual setup while
-developing. See [Writing a provider](../writing-providers/#the-development-loop).
+`uv run --project` uses the project's own environment and always runs the current code, while the provider
+still runs in Terraform's working directory. That's the usual setup while developing. See the [guide](../guide/#the-development-loop).
 
 ## Next
 
-- [Writing a provider](../writing-providers/): project layout, testing, publishing to PyPI.
-- [Python SDK reference](../python-sdk/): validators, defaults, nested attributes, data sources, the plan hook,
+- [Guide](../guide/): project layout, testing, publishing to PyPI.
+- [Reference](../reference/): validators, defaults, nested attributes, data sources, the plan hook,
   timeouts, private state.
-- [Using providers](../using-providers/): teams, CI, pinning versions.
+- [Using providers](../../../using-providers/): teams, CI, pinning versions.

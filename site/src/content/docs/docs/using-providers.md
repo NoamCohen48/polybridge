@@ -8,9 +8,8 @@ need to know the language it's written in. You do pick a command that can run it
 
 ## One-time setup
 
-Put the `polybridge` binary on your `PATH` (see [Getting started](../first-provider/#1-install-the-polybridge-binary)).
-Terraform runs every PolyBridge provider through it, so it must be on the `PATH` that Terraform sees too, including
-in CI. If it can't be, set `POLYBRIDGE_BIN=/full/path/to/polybridge` in Terraform's environment.
+[Install](../install/) the `polybridge` binary on every machine that runs Terraform, including CI. Terraform runs
+every PolyBridge provider through it.
 
 ## Install a provider
 
@@ -38,8 +37,10 @@ provider "hello" {
 }
 ```
 
-> **Containers** don't work yet: the shim talks to the provider over a unix socket in a temporary directory on
-> the host (`$POLYBRIDGE_ADDR`), which a container can't see unless you mount it.
+:::caution[Containers]
+Running a provider in a container doesn't work yet. The shim talks to the provider over a Unix socket in a
+temporary directory on the host (`$POLYBRIDGE_ADDR`), which a container can't see unless you mount it.
+:::
 
 ### Versions
 
@@ -112,7 +113,9 @@ terraform plan -input=false
 ```
 
 **Lock files.** Commit `.terraform.lock.hcl` as usual. The file `add` puts in Terraform's plugin directory is the
-same on every machine, platform and polybridge version, so the recorded hash matches everywhere.
+same on every machine, platform and polybridge version, so the recorded hash matches everywhere. `init` warns that
+the lock file only has checksums for your platform; you can ignore that, and don't need
+`terraform providers lock`.
 
 **Settings for one machine.** Someone who needs another command (no `uv` on their machine, a corporate Python…)
 runs their own `polybridge add hello --version 0.3.0 -- …` after `init`. Run the override again if you re-run
@@ -125,12 +128,12 @@ runs their own `polybridge add hello --version 0.3.0 -- …` after `init`. Run t
 | The launcher Terraform runs | `~/.terraform.d/plugins/polybridge.local/polybridge/<name>/<version>/<os>_<arch>/` | `--plugin-dir`, `$POLYBRIDGE_PLUGIN_DIR` |
 | The command and its settings | `~/.config/polybridge/providers/polybridge.local/polybridge/<name>/<version>.yaml` | `$POLYBRIDGE_CONFIG_DIR` |
 
-On macOS the config directory is `~/Library/Application Support/polybridge`. `~/.terraform.d/plugins` is a
+The config directory follows your platform's convention (`$XDG_CONFIG_HOME/polybridge` on Linux). `~/.terraform.d/plugins` is a
 directory both Terraform and OpenTofu search on their own.
 
 **If your CLI configuration (`~/.terraformrc`, `~/.tofurc` or `$TF_CLI_CONFIG_FILE`) has a
-`provider_installation` block,** Terraform stops searching that directory. `add` notices and prints the lines to
-add:
+`provider_installation` block,** Terraform stops searching that directory. `add` notices and prints what to add.
+Together, the blocks look like this:
 
 ```hcl
 provider_installation {
@@ -147,9 +150,10 @@ provider_installation {
 ## The provider's working directory
 
 The provider runs in Terraform's working directory (where you run `terraform`), so relative paths in your
-configuration mean what you'd expect. `--cwd DIR` runs it somewhere else, e.g. in a source checkout with
-`uv run`.
+configuration mean what you'd expect. `--cwd DIR` runs it somewhere else, and then relative paths resolve
+against `DIR` instead. To run a provider from a source checkout, prefer a command that names the checkout, such
+as `uv run --project /path/to/checkout hello-provider`.
 
 ## Problems?
 
-See [Troubleshooting](../how-it-works/#troubleshooting).
+See [Troubleshooting](../troubleshooting/).

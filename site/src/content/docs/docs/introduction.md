@@ -35,9 +35,10 @@ interpreter. Nothing about the runtime is fixed by the author.
 |---|---|
 | Install PolyBridge and run the example | [Install](../install/) |
 | Use a provider someone else wrote | [Using providers](../using-providers/) |
-| Build a provider in Python, start to finish | [Your first provider](../first-provider/) |
-| Structure, test and publish a real provider | [Writing a provider](../writing-providers/) |
-| Look up an SDK feature | [Python SDK reference](../python-sdk/) |
-| Write a provider in TypeScript, Rust or any other language | [Other languages](../other-languages/) |
+| Build a provider in Python, start to finish | [Python quickstart](../sdks/python/quickstart/) |
+| Understand what any provider does, and develop, test and publish one | [Writing a provider](../writing-providers/) |
+| Look up a Python SDK feature | [Python SDK reference](../sdks/python/reference/) |
+| Write a provider in TypeScript, Rust or another language without an SDK | [Writing a provider](../writing-providers/) |
 | Look up a command or a config file | [CLI reference](../cli/) and [Configuration files](../configuration/) |
-| Understand a run, or fix a problem | [How it works](../how-it-works/) |
+| Fix an error | [Troubleshooting](../troubleshooting/) |
+| Understand what happens during a run | [How it works](../how-it-works/) |

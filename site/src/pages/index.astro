@@ -45,7 +45,7 @@ const typescript = `const handlers = {
 };`;
 
 const author = `# in your provider's checkout
-polybridge add hello --cwd "$PWD" -- uv run hello-provider
+polybridge add hello -- uv run --project "$PWD" hello-provider
 terraform apply`;
 
 const user = `# polybridge.providers.yaml
@@ -95,7 +95,7 @@ terraform apply`;
         </h1>
         <div class="hero-copy">
           <div class="ctas">
-            <a class="btn primary" href={docs("first-provider")}>Write a provider</a>
+            <a class="btn primary" href={docs("sdks/python/quickstart")}>Write a provider</a>
             <a class="btn secondary" href={docs("using-providers")}>Use a provider</a>
           </div>
         </div>
@@ -145,7 +145,7 @@ terraform apply`;
 
       <section class="languages">
         <p>Any language that can serve gRPC can be a provider.</p>
-        <a class="btn secondary" href={docs("other-languages")}>See the protocol</a>
+        <a class="btn secondary" href={docs("writing-providers")}>See the protocol</a>
       </section>
     </main>
 

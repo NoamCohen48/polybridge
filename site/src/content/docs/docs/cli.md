@@ -6,8 +6,8 @@ description: Every polybridge command and flag.
 ```
 polybridge add [NAME] [flags] -- COMMAND [ARGS...]
 polybridge add --from polybridge.yaml [flags]
-polybridge list
-polybridge remove NAME [--version V]
+polybridge list                    (alias: ls)
+polybridge remove NAME [--version V] (alias: rm)
 polybridge sync [--file polybridge.providers.yaml]
 polybridge init [--engine terraform|tofu] [-- INIT_ARGS...]
 polybridge version
@@ -62,6 +62,8 @@ polybridge.local/polybridge/mydev  0.1.0    uv run hello-provider  (in /home/you
 An entry marked `[no shim in …]` has a command but no launcher in the plugin directory, for example after you
 deleted `~/.terraform.d`. Run `add` again.
 
+Takes `--plugin-dir`, `--host` and `--namespace` as `add` does.
+
 ## `polybridge remove`
 
 ```bash
@@ -70,8 +72,9 @@ polybridge remove hello                   # every version
 ```
 
 This removes the launcher and the command. It refuses to delete a plugin directory holding anything it didn't
-install.
-Configurations that still use the provider fail at `terraform init` until you install it again.
+install. Configurations that still use the provider fail at `terraform init` until you install it again.
+
+Takes `--plugin-dir`, `--host` and `--namespace` as `add` does. Pass the same values you installed with.
 
 ## `polybridge sync`
 
@@ -101,9 +104,9 @@ If provider setup fails, initialization stops before the engine runs.
 | Variable | Read by | Meaning |
 |---|---|---|
 | `POLYBRIDGE_PLUGIN_DIR` | CLI | Plugin directory to install into |
-| `POLYBRIDGE_CONFIG_DIR` | CLI, shim | Where commands are kept (default `~/.config/polybridge`) |
+| `POLYBRIDGE_CONFIG_DIR` | CLI, shim | Where commands are kept (default `$XDG_CONFIG_HOME/polybridge`, usually `~/.config/polybridge`) |
 | `POLYBRIDGE_BIN` | launcher | The `polybridge` to run, when it isn't on `PATH` |
 | `POLYBRIDGE_MANIFEST` | shim | Use this `polybridge.yaml` for every provider (debugging) |
 | `TF_CLI_CONFIG_FILE` | CLI | Checked for a `provider_installation` block that hides the plugin directory |
 
-The shim also sets variables for the provider process. See [Other languages](../other-languages/#the-contract).
+The shim also sets variables for the provider process. See [Writing a provider](../writing-providers/#the-contract).
