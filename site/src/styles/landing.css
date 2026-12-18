@@ -135,26 +135,34 @@ main > section,
 
 /* Hero */
 .hero {
-  padding-top: 56px;
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  column-gap: 64px;
-  row-gap: 36px;
-  align-items: start;
+  padding-top: 72px;
 }
 .hero h1 {
   grid-column: 1 / -1;
-  font-size: clamp(2.4rem, 5.2vw, 4.4rem);
-  line-height: 1.02;
-  letter-spacing: -0.035em;
-  max-width: 20ch;
+  font-size: clamp(2.6rem, 7vw, 6rem);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+  font-weight: 720;
+}
+/* The rotating language: the one bold move on the page */
+.rotor {
+  display: inline-block;
+  color: var(--pb-accent);
+  padding-bottom: 0.08em;
+}
+.rotor-line {
+  white-space: nowrap;
+}
+.word {
+  display: inline-block;
+  will-change: transform, opacity;
 }
 .hero-copy {
-  padding-top: 8px;
+  margin-top: 28px;
 }
 .lede {
   margin: 0 0 28px;
-  font-size: 1.2rem;
+  font-size: 1.3rem;
   color: var(--pb-muted);
   max-width: 34ch;
 }
@@ -167,7 +175,9 @@ main > section,
 /* The bridge: Terraform config, the span, provider code */
 .bridge {
   margin: 0;
-  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) 9rem minmax(0, 7fr);
+  align-items: center;
 }
 .pane {
   background: var(--pb-code-bg);
@@ -215,27 +225,25 @@ main > section,
 
 .span {
   position: relative;
-  height: 64px;
   display: grid;
   place-items: center;
-}
-.span svg {
-  position: absolute;
-  inset: 0 auto 0 50%;
-  width: 40px;
+  align-self: center;
   height: 100%;
-  transform: translateX(-50%);
-  overflow: visible;
+  min-height: 48px;
 }
 .span-line {
-  fill: none;
-  stroke: var(--pb-accent);
-  stroke-width: 2.5;
-  vector-effect: non-scaling-stroke;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2.5px;
+  margin-top: -1px;
+  background: var(--pb-accent);
+  transform-origin: left center;
 }
 .span-label {
   position: relative;
-  padding: 5px 12px;
+  padding: 6px 12px;
   border-radius: 6px;
   background: var(--pb-paper);
   border: 1.5px solid var(--pb-accent);
@@ -245,18 +253,17 @@ main > section,
 
 @media (prefers-reduced-motion: no-preference) {
   .span-line {
-    stroke-dasharray: 72;
-    stroke-dashoffset: 72;
-    animation: draw 0.7s 0.25s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+    transform: scaleX(0);
+    animation: draw 0.7s 0.3s cubic-bezier(0.65, 0, 0.35, 1) forwards;
   }
   .span-label {
     opacity: 0;
-    animation: appear 0.4s 0.75s ease-out forwards;
+    animation: appear 0.4s 0.8s ease-out forwards;
   }
 }
 @keyframes draw {
   to {
-    stroke-dashoffset: 0;
+    transform: scaleX(1);
   }
 }
 @keyframes appear {
@@ -359,38 +366,6 @@ main h2 {
   text-underline-offset: 4px;
 }
 
-/* What the shim handles: heading left, grouped rows right */
-.handles {
-  display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
-  gap: 64px;
-}
-.handles h2 {
-  max-width: 14ch;
-}
-.groups > div {
-  display: grid;
-  grid-template-columns: 9rem 1fr;
-  gap: 24px;
-  padding: 22px 0;
-  border-top: 1.5px solid var(--pb-rule);
-}
-.groups > div:last-child {
-  border-bottom: 1.5px solid var(--pb-rule);
-}
-.groups h3 {
-  font-size: 1.05rem;
-  padding-top: 2px;
-}
-.groups ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 6px;
-  color: var(--pb-muted);
-}
-
 /* Languages band */
 .languages {
   display: flex;
@@ -426,17 +401,33 @@ main > section.languages {
   gap: 24px;
 }
 
+main > section.showcase {
+  padding-top: 64px;
+}
+
 /* Tablet */
 @media (max-width: 960px) {
-  .hero {
+  .bridge {
     grid-template-columns: minmax(0, 1fr);
   }
-  .handles {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
+  .span {
+    height: 64px;
   }
-  .handles h2 {
-    max-width: none;
+  .span-line {
+    left: 50%;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    width: 2.5px;
+    height: auto;
+    margin: 0 0 0 -1px;
+    transform-origin: center top;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .span-line {
+      transform: scaleY(0);
+      animation-name: draw-down;
+    }
   }
 }
 
@@ -452,6 +443,9 @@ main > section.languages {
   }
   .hero {
     padding-top: 28px;
+  }
+  .rotor-line {
+    display: block;
   }
   main > section:not(.hero) {
     padding-top: 72px;
@@ -480,10 +474,6 @@ main > section.languages {
     padding: 0;
     border: 0;
   }
-  .groups > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
   .languages {
     flex-direction: column;
     align-items: flex-start;
@@ -491,5 +481,11 @@ main > section.languages {
   main > section.languages {
     margin-top: 72px;
     padding: 28px 22px;
+  }
+}
+
+@keyframes draw-down {
+  to {
+    transform: scaleY(1);
   }
 }

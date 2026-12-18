@@ -19,34 +19,28 @@ const hcl = `resource "hello_file" "greeting" {
 
 const python = `@app.resource("file")
 class File(Resource):
-    path: str = attr(requires_replace=True)
+    path: str
     content: str
-    id: str = attr(computed=True)
 
     def create(self, ctx):
         Path(self.path).write_text(self.content)
-        self.id = str(Path(self.path).resolve())
         return self
 
     def read(self, ctx):
-        if not Path(self.id).is_file():
-            raise NotFound()
-        self.content = Path(self.id).read_text()
+        self.content = Path(self.path).read_text()
         return self`;
 
 const typescript = `const handlers = {
   CreateResource({ request }, reply) {
     const { path, content } = parse(request.planned);
     writeFileSync(path, content);
-    reply(null, { state: json({ path, content, id: path }) });
+    reply(null, { state: json({ path, content }) });
   },
 
   ReadResource({ request }, reply) {
-    const state = parse(request.state);
-    if (!existsSync(state.id)) return reply(null, { not_found: true });
-    reply(null, {
-      state: json({ ...state, content: readFileSync(state.id, "utf8") }),
-    });
+    const { path } = parse(request.state);
+    const content = readFileSync(path, "utf8");
+    reply(null, { state: json({ path, content }) });
   },
 };`;
 
@@ -93,17 +87,24 @@ terraform apply`;
 
     <main id="main">
       <section class="hero">
-        <h1>Terraform providers, in the language you already write.</h1>
+        <h1 aria-label="Terraform providers, written in any language.">
+          <span aria-hidden="true">
+            Terraform providers,<br />
+            written in <span class="rotor-line"><span class="rotor"><span class="word" data-word>Python</span></span>.</span>
+          </span>
+        </h1>
         <div class="hero-copy">
           <p class="lede">
-            PolyBridge runs your provider as an ordinary process and speaks Terraform's plugin protocol for it.
+            Use the language your team already knows. Terraform treats it like any other provider.
           </p>
           <div class="ctas">
             <a class="btn primary" href={docs("first-provider")}>Write a provider</a>
             <a class="btn secondary" href={docs("using-providers")}>Use a provider</a>
           </div>
         </div>
+      </section>
 
+      <section class="showcase" aria-label="Example">
         <figure class="bridge" aria-label="A Terraform resource and the provider code that implements it">
           <div class="pane">
             <div class="pane-head"><span>main.tf</span></div>
@@ -111,9 +112,7 @@ terraform apply`;
           </div>
 
           <div class="span" aria-hidden="true">
-            <svg viewBox="0 0 40 72" preserveAspectRatio="none">
-              <path class="span-line" d="M20 0 V72" />
-            </svg>
+            <span class="span-line"></span>
             <span class="span-label">polybridge</span>
           </div>
 
@@ -135,19 +134,19 @@ terraform apply`;
       </section>
 
       <section class="run" aria-labelledby="run-title">
-        <h2 id="run-title">What happens on terraform plan</h2>
+        <h2 id="run-title">How it works</h2>
         <ol class="pipeline">
           <li>
             <h3>Terraform or OpenTofu</h3>
-            <p>Starts the provider plugin it found during init, exactly as it would for a Go provider.</p>
+            <p>Runs your provider like any other. Plan, apply, import and state all work as usual.</p>
           </li>
           <li>
             <h3>polybridge</h3>
-            <p>Answers as that plugin. It starts the command you registered and checks the version it reports.</p>
+            <p>Sits in the middle and translates between Terraform and your code.</p>
           </li>
           <li>
-            <h3>Your provider</h3>
-            <p>Serves gRPC on a Unix socket. It declares its schema at runtime and handles each operation.</p>
+            <h3>Your code</h3>
+            <p>Plain Python, TypeScript or whatever you like. No Go required.</p>
           </li>
         </ol>
       </section>
@@ -156,8 +155,8 @@ terraform apply`;
         <article>
           <h2>If you write providers</h2>
           <p>
-            Declare resources as typed classes and implement create, read, update and delete. Publish an ordinary
-            package. There is no plugin to compile and nothing to upload to a registry.
+            Describe your resources and write what create, read, update and delete do. Publish it like any other
+            package.
           </p>
           <Code code={author} lang="bash" theme="github-dark-dimmed" />
           <a class="more" href={docs("writing-providers")}>Read the author guide</a>
@@ -165,49 +164,18 @@ terraform apply`;
         <article>
           <h2>If you use providers</h2>
           <p>
-            You choose how each provider runs on your machine: <code>uvx</code>, your own interpreter or anything
-            else. Check the list into your project and every teammate and CI job gets the same setup.
+            List the providers your project needs, run one command, and use them in Terraform as usual. You decide
+            how each one runs.
           </p>
           <Code code={user} lang="bash" theme="github-dark-dimmed" />
           <a class="more" href={docs("using-providers")}>Read the user guide</a>
         </article>
       </section>
 
-      <section class="handles" aria-labelledby="handles-title">
-        <h2 id="handles-title">You write the API calls. polybridge handles Terraform.</h2>
-        <div class="groups">
-          <div>
-            <h3>Schema</h3>
-            <ul>
-              <li>Typed and nested attributes, declared at runtime</li>
-              <li>Validators and cross-field rules, checked before your code runs</li>
-              <li>Defaults shown in the plan</li>
-            </ul>
-          </div>
-          <div>
-            <h3>Planning</h3>
-            <ul>
-              <li>Replace-on-change and stable computed values</li>
-              <li>Unknown values handled for you</li>
-              <li>An optional plan hook for custom diffs</li>
-            </ul>
-          </div>
-          <div>
-            <h3>Lifecycle</h3>
-            <ul>
-              <li>Import, drift detection and private state</li>
-              <li>Per-operation timeouts</li>
-              <li>State upgrades when your schema changes</li>
-              <li>Your process tree cleaned up, even on a crash</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
       <section class="languages">
         <p>
-          Tested on every change with the Python SDK, raw Python gRPC stubs and TypeScript. Any language with a gRPC
-          server can implement the protocol.
+          Python has an SDK today, and TypeScript works on the same protocol. Any language that can run a gRPC
+          server can follow.
         </p>
         <a class="btn secondary" href={docs("other-languages")}>See the protocol</a>
       </section>
@@ -223,6 +191,31 @@ terraform apply`;
     </footer>
 
     <script>
+      // Hero: cycle the language name. Reduced motion shows a single static phrase instead.
+      const word = document.querySelector<HTMLElement>("[data-word]");
+      const languages = ["Python", "TypeScript", "Rust", "Java", "C#", "Ruby", "Kotlin", "Elixir", "Swift"];
+      if (word) {
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          word.textContent = "any language";
+        } else {
+          let i = 0;
+          setInterval(async () => {
+            if (document.hidden) return;
+            const ease = "cubic-bezier(0.65, 0, 0.35, 1)";
+            await word.animate(
+              [{ transform: "translateY(0)", opacity: 1 }, { transform: "translateY(-0.45em)", opacity: 0 }],
+              { duration: 260, easing: ease, fill: "forwards" },
+            ).finished;
+            i = (i + 1) % languages.length;
+            word.textContent = languages[i];
+            word.animate(
+              [{ transform: "translateY(0.45em)", opacity: 0 }, { transform: "translateY(0)", opacity: 1 }],
+              { duration: 320, easing: ease, fill: "forwards" },
+            );
+          }, 2200);
+        }
+      }
+
       const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-tabs] [role=tab]"));
       const select = (tab: HTMLButtonElement) => {
         for (const t of tabs) {
