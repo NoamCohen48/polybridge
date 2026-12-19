@@ -5,10 +5,12 @@ package child
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -21,6 +23,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
+	"github.com/NoamCohen48/polybridge/internal/adapter"
 	"github.com/NoamCohen48/polybridge/internal/manifest"
 )
 
@@ -30,7 +33,6 @@ const ProtocolVersion = "1.0"
 const (
 	EnvAddr            = "POLYBRIDGE_ADDR"
 	EnvProtocolVersion = "POLYBRIDGE_PROTOCOL_VERSION"
-	EnvParentPID       = "POLYBRIDGE_PARENT_PID"
 )
 
 // Output receives the child's stdout and stderr, line by line. The shim's
@@ -44,7 +46,11 @@ type Child struct {
 	Schema *pbv1.GetSchemaResponse
 
 	m       *manifest.Manifest
+	adapter adapter.Adapter
+	inst    adapter.Instance
+	desc    string // the runtime as `polybridge add` takes it, for messages
 	cmd     *exec.Cmd
+	stdin   io.WriteCloser // held open; the provider exits when it closes
 	conn    *grpc.ClientConn
 	dir     string
 	exited  chan struct{}
@@ -56,7 +62,17 @@ type Child struct {
 // Start launches the child described by m, waits until it serves gRPC, and
 // fetches its schema.
 func Start(ctx context.Context, m *manifest.Manifest) (*Child, error) {
+	a, cfg, err := adapter.Resolve(m)
+	if err != nil {
+		return nil, fmt.Errorf("polybridge: %w", err)
+	}
 	sweepStaleDirs()
+	sweepCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	if err := a.Sweep(sweepCtx, processAlive); err != nil {
+		fmt.Fprintf(Output, "[polybridge] cleaning up after earlier runs (%s adapter): %v\n", a.Name(), err)
+	}
+	cancel()
+
 	dir, err := os.MkdirTemp("", fmt.Sprintf("%s%d-", dirPrefix, os.Getpid()))
 	if err != nil {
 		return nil, fmt.Errorf("polybridge: creating socket dir: %w", err)
@@ -64,30 +80,55 @@ func Start(ctx context.Context, m *manifest.Manifest) (*Child, error) {
 	sock := filepath.Join(dir, "s.sock")
 	addr := "unix://" + sock
 
-	c := &Child{m: m, dir: dir, exited: make(chan struct{}), tail: newTail(40)}
+	workDir := m.WorkDir()
+	if workDir == "" {
+		workDir, _ = os.Getwd()
+	}
+	name := m.Provider.Name
+	if name == "" {
+		name = "provider"
+	}
+	_, random, _ := strings.Cut(strings.TrimPrefix(filepath.Base(dir), dirPrefix), "-")
+	c := &Child{m: m, adapter: a, desc: adapter.Describe(m.Runtime), dir: dir, exited: make(chan struct{}), tail: newTail(40),
+		inst: adapter.Instance{Name: fmt.Sprintf("polybridge-%s-%d-%s", name, os.Getpid(), strings.ToLower(random))}}
 
-	cmd := exec.Command(m.Runtime.Command[0], m.Runtime.Command[1:]...)
-	cmd.Dir = m.WorkDir()
+	l, err := a.Launch(ctx, cfg, adapter.Endpoint{SocketDir: dir, Instance: c.inst.Name, OwnerPID: os.Getpid(), WorkDir: workDir})
+	if err == nil && len(l.Command) == 0 {
+		err = errors.New("no command to run")
+	}
+	if err != nil {
+		os.RemoveAll(dir)
+		return nil, fmt.Errorf("polybridge: %s adapter: %w", a.Name(), err)
+	}
+	childAddr := addr // the address as the provider sees it
+	if l.SocketDir != "" {
+		childAddr = "unix://" + path.Join(l.SocketDir, "s.sock")
+	}
+
+	cmd := exec.Command(l.Command[0], l.Command[1:]...)
+	cmd.Dir = workDir
+	if l.Dir != "" {
+		cmd.Dir = l.Dir
+	}
 	cmd.Env = append(os.Environ(),
-		EnvAddr+"="+addr,
+		EnvAddr+"="+childAddr,
 		EnvProtocolVersion+"="+ProtocolVersion,
-		fmt.Sprintf("%s=%d", EnvParentPID, os.Getpid()),
 	)
 	for k, v := range m.Runtime.Env.Set {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
+	for k, v := range l.Env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
 	cmd.SysProcAttr = sysProcAttr()
+	c.stdin, _ = cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
 	stderr, _ := cmd.StderrPipe()
 	c.cmd = cmd
 
 	if err := startLocked(cmd, c); err != nil {
 		os.RemoveAll(dir)
-		where := cmd.Dir
-		if where == "" {
-			where, _ = os.Getwd()
-		}
-		return nil, fmt.Errorf("polybridge: starting %q in %s: %w", strings.Join(m.Runtime.Command, " "), where, err)
+		return nil, fmt.Errorf("polybridge: starting %q in %s: %w", strings.Join(l.Command, " "), cmd.Dir, err)
 	}
 	go c.pump(stdout, "stdout")
 	go c.pump(stderr, "stderr")
@@ -158,7 +199,7 @@ func (c *Child) awaitSocket(ctx context.Context, sock string) error {
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("polybridge: provider %q did not listen on $%s within %s. Does it call add_insecure_port(os.environ[%q])?%s",
-				strings.Join(c.m.Runtime.Command, " "), EnvAddr, c.m.StartTimeout(), EnvAddr, c.tail.format())
+				c.desc, EnvAddr, c.m.StartTimeout(), EnvAddr, c.tail.format())
 		}
 	}
 }
@@ -190,7 +231,7 @@ func (c *Child) awaitSchema(ctx context.Context) error {
 	default:
 	}
 	return fmt.Errorf("polybridge: provider %q did not answer GetSchema within %s on $%s (last error: %v)%s",
-		strings.Join(c.m.Runtime.Command, " "), c.m.StartTimeout(), EnvAddr, err, c.tail.format())
+		c.desc, c.m.StartTimeout(), EnvAddr, err, c.tail.format())
 }
 
 // Exited reports whether the child process has exited, with a descriptive error.
@@ -205,14 +246,18 @@ func (c *Child) Exited() error {
 
 func (c *Child) exitError(what string) error {
 	return fmt.Errorf("polybridge: provider process %q %s (%v)%s",
-		strings.Join(c.m.Runtime.Command, " "), what, c.waitErr, c.tail.format())
+		c.desc, what, c.waitErr, c.tail.format())
 }
 
-// Stop shuts the child down: SIGTERM to its process group, then SIGKILL.
+// Stop shuts the child down: close its stdin and SIGTERM its process group,
+// let the adapter clean up (e.g. remove a container), then SIGKILL.
 func (c *Child) Stop() {
 	c.once.Do(func() {
 		if c.conn != nil {
 			c.conn.Close()
+		}
+		if c.stdin != nil {
+			c.stdin.Close()
 		}
 		if c.cmd != nil && c.cmd.Process != nil {
 			// SIGTERM the whole group, give it 3 seconds, then SIGKILL what is
@@ -229,6 +274,11 @@ func (c *Child) Stop() {
 			for groupAlive(pid) && time.Now().Before(deadline) {
 				time.Sleep(20 * time.Millisecond)
 			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if err := c.adapter.Stop(ctx, c.inst); err != nil {
+				fmt.Fprintf(Output, "[polybridge] stopping the provider (%s adapter): %v\n", c.adapter.Name(), err)
+			}
+			cancel()
 			signalGroup(pid, syscall.SIGKILL) // no-op once the group is gone
 			<-c.exited
 		}

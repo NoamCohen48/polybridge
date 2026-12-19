@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	pbv1 "github.com/NoamCohen48/polybridge/gen/go/polybridge/v1"
+	"github.com/NoamCohen48/polybridge/internal/adapter"
 	"github.com/NoamCohen48/polybridge/internal/child"
 	"github.com/NoamCohen48/polybridge/internal/manifest"
 )
@@ -16,16 +16,16 @@ import (
 // command like `python3 -m hello_provider` silently runs whatever version
 // happens to be installed while the lock file claims another.
 func checkIdentity(m *manifest.Manifest, resp *pbv1.GetSchemaResponse) error {
-	cmd := strings.Join(m.Runtime.Command, " ")
+	cmd := adapter.Describe(m.Runtime)
 	if got, want := resp.GetProviderName(), m.Provider.Name; got != "" && want != "" && got != want {
-		return fmt.Errorf("polybridge: this is the %q provider, but `%s` started the %q provider. Check the command%s",
+		return fmt.Errorf("polybridge: this is the %q provider, but `%s` started the %q provider. Check how it is installed%s",
 			want, cmd, got, manifestNote(m, " in "))
 	}
 	if got, want := resp.GetProviderVersion(), m.Provider.Version; got != "" && want != "" && got != want {
 		name := m.Provider.Name
 		return fmt.Errorf("polybridge: version mismatch: Terraform is using %s %s, but `%s` started %s %s.\n\n"+
-			"Make the command run %s %s (e.g. pin the package version in it), or install %s %s instead "+
-			"(polybridge add %s --version %s -- ...) and use that version in required_providers.%s",
+			"Make it run %s %s (e.g. pin the package or image version), or install %s %s instead "+
+			"(polybridge add %s --version %s ...) and use that version in required_providers.%s",
 			name, want, cmd, name, got, name, want, name, got, name, got, manifestNote(m, "\nManifest: "))
 	}
 	return nil

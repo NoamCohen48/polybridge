@@ -47,6 +47,9 @@ Terraform finds providers by `source` address → `terraform-provider-<type>_v<v
 Terraform unpacks the **whole release zip**, so we can ship code alongside the binary.
 
 ### 2.1 Manifest: `polybridge.yaml`
+> As built (2026-12-19): `runtime.preset`/`command` became `runtime.adapter` + `runtime.params`, with
+> `exec`, `uv` and `docker` adapters compiled in. See `adapters.md`.
+
 ```yaml
 apiVersion: polybridge.dev/v1alpha1
 provider:

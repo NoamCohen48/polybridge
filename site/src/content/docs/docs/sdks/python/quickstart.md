@@ -78,12 +78,13 @@ From a scratch directory for your Terraform configuration:
 
 ```console
 $ mkdir ../tf && cd ../tf
-$ polybridge add -- uvx --from ../hello-provider hello-provider
-Starting `uvx --from ../hello-provider hello-provider` to check it... ok (hello 0.1.0: 1 resource, 0 data sources)
+$ polybridge add uv ../hello-provider --script hello-provider
+Starting `uv /home/you/hello-provider --script hello-provider` to check it... ok (hello 0.1.0: 1 resource, 0 data sources)
 
 Installed polybridge.local/polybridge/hello 0.1.0
   shim:    ~/.terraform.d/plugins/polybridge.local/polybridge/hello/0.1.0/linux_amd64/terraform-provider-hello_v0.1.0
-  command: ~/.config/polybridge/providers/polybridge.local/polybridge/hello/0.1.0.yaml
+  runtime: uv /home/you/hello-provider --script hello-provider
+  saved:   ~/.config/polybridge/providers/polybridge.local/polybridge/hello/0.1.0.yaml
 
 Use it with:
   terraform {
@@ -93,10 +94,9 @@ Use it with:
   }
 ```
 
-`add` started your provider once to check it, and read its name (`hello`) and version (`0.1.0`, from
-`pyproject.toml`) from it. The command is kept as you typed it and runs in Terraform's working directory, so
-`../hello-provider` works from `tf/` but not from elsewhere. Use an absolute path (or `--cwd`) for a provider you
-want to use from several configurations.
+The `uv` adapter runs the `hello-provider` script of your project with `uv run`. `add` stored the project as an
+absolute path, set up its environment with `uv sync`, then started your provider once to check it and read its
+name (`hello`) and version (`0.1.0`, from `pyproject.toml`).
 
 ## 4. Use it
 
@@ -149,15 +149,9 @@ The provider runs in Terraform's working directory, so `greeting.txt` lands next
 
 ## 5. Change the code
 
-`uvx` caches the build of your package, so your edits don't show up yet. Install the provider from your checkout
-instead:
-
-```bash
-polybridge add hello -- uv run --project "$(realpath ../hello-provider)" hello-provider
-```
-
-`uv run --project` uses the project's own environment and always runs the current code, while the provider
-still runs in Terraform's working directory. That's the usual setup while developing. See the [guide](../guide/#the-development-loop).
+`uv run` always runs your current code, so there's nothing to reinstall. Edit `src/hello_provider/__init__.py`
+and run `terraform plan` again. Run the `add` line again only after bumping `version` in `pyproject.toml`. See the
+[guide](../guide/#the-development-loop).
 
 ## Next
 

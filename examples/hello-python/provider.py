@@ -352,19 +352,17 @@ class HelloProvider(rpc.ProviderServiceServicer):
         return pb.ReadDataSourceResponse(state=json.dumps(out).encode())
 
 
-def exit_when_parent_dies() -> None:
-    """Belt and braces next to the shim's Pdeathsig: exit if the shim is gone."""
-    parent = int(os.environ.get("POLYBRIDGE_PARENT_PID", "0"))
-    if not parent:
-        return
+def exit_when_stdin_closes() -> None:
+    """The shim holds our stdin open and never writes to it: EOF means it is gone,
+    even if it was SIGKILLed. Belt and braces next to the shim's process-group kill."""
 
     def watch() -> None:
-        while True:
-            time.sleep(1)
-            try:
-                os.kill(parent, 0)
-            except (ProcessLookupError, PermissionError):  # gone, or the pid was reused
-                os._exit(0)
+        try:
+            while os.read(0, 4096):
+                pass
+        except OSError:
+            return
+        os._exit(0)
 
     threading.Thread(target=watch, daemon=True).start()
 
@@ -373,7 +371,7 @@ def main() -> None:
     addr = os.environ.get("POLYBRIDGE_ADDR")
     if not addr:
         sys.exit("POLYBRIDGE_ADDR is not set: this program is started by the PolyBridge shim, not directly.")
-    exit_when_parent_dies()
+    exit_when_stdin_closes()
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
     rpc.add_ProviderServiceServicer_to_server(HelloProvider(), server)
     server.add_insecure_port(addr)

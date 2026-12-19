@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 export PATH := $(HOME)/go/bin:$(PATH)
 
-.PHONY: all gen gen-go gen-python lint lint-go lint-python build site preview preview-cli preview-python test test-go test-python fuzz e2e chaos check clean
+.PHONY: all gen gen-go gen-python lint lint-go lint-python build site preview preview-cli preview-python test test-go test-python fuzz e2e chaos e2e-docker chaos-docker check clean
 
 PREVIEW_VERSION ?= 0.1.0
 PREVIEW_DIR = $(CURDIR)/.build/preview/$(PREVIEW_VERSION)
@@ -84,7 +84,14 @@ e2e:
 chaos:
 	for ex in $(EXAMPLES); do scripts/chaos.sh $(CHAOS_ENGINE) $$ex || exit 1; done
 
-check: lint test e2e chaos
+## The same scenario with the provider in a container (docker adapter; needs a Docker Engine)
+e2e-docker:
+	for e in $(ENGINES); do scripts/e2e.sh $$e hello-python-sdk docker || exit 1; done
+
+chaos-docker:
+	scripts/chaos.sh $(CHAOS_ENGINE) hello-python-sdk docker
+
+check: lint test e2e chaos e2e-docker chaos-docker
 
 clean:
 	rm -rf .build

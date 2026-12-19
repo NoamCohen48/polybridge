@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # End-to-end M0 check: drives the Python hello provider through a real engine.
 #
-#   scripts/e2e.sh [tofu|terraform] [example]
+#   scripts/e2e.sh [tofu|terraform] [example] [local|docker]
 #
 # example: a directory under examples/ (default hello-python). All examples
 # implement the same hello provider and run the same scenario
 # (examples/hello-python/tf/main.tf).
+# docker: build the example's Dockerfile and run it with the docker adapter
+# instead of the example's own polybridge.yaml.
 #
 # Uses binaries from .tools/bin if present, else from PATH.
 set -euo pipefail
@@ -17,6 +19,8 @@ ENGINE="$ROOT/.tools/bin/$ENGINE_NAME"
 EXAMPLE_NAME="${2:-hello-python}"
 EXAMPLE="$ROOT/examples/$EXAMPLE_NAME"
 [[ -f "$EXAMPLE/polybridge.yaml" ]] || { echo "no such example: $EXAMPLE" >&2; exit 1; }
+RUNTIME="${3:-local}"
+SUFFIX=""; [[ "$RUNTIME" == "local" ]] || SUFFIX="-$RUNTIME"
 
 pass=0
 step() { printf '\n\033[1;34m== %s\033[0m\n' "$*"; }
@@ -32,7 +36,7 @@ PB="$DEV/polybridge"
 TARGET="$(go env GOOS)_$(go env GOARCH)"
 ok "built $PB"
 
-WORK="$ROOT/.build/e2e-$ENGINE_NAME-$EXAMPLE_NAME"
+WORK="$ROOT/.build/e2e-$ENGINE_NAME-$EXAMPLE_NAME$SUFFIX"
 rm -rf "$WORK"
 mkdir -p "$WORK/files"
 cp "$ROOT/examples/hello-python/tf/main.tf" "$WORK/"
@@ -58,9 +62,23 @@ out() { (cd "$WORK" && "$ENGINE" output -raw "$1"); }
 
 echo "engine: $("$ENGINE" version | head -1)"
 
+# The manifest every install below uses.
+MANIFEST="$EXAMPLE/polybridge.yaml"
+IMAGE="polybridge-$EXAMPLE_NAME:e2e"
+if [[ "$RUNTIME" == "docker" ]]; then
+  step "docker: build the provider image"
+  [[ -f "$EXAMPLE/Dockerfile" ]] || die "$EXAMPLE_NAME has no Dockerfile"
+  docker build -q -f "$EXAMPLE/Dockerfile" -t "$IMAGE" "$ROOT" > /dev/null 2>"$WORK/docker-build.txt" || { cat "$WORK/docker-build.txt"; die "docker build failed"; }
+  ok "built $IMAGE"
+  # The provider writes files under $FILES, a host path: mount it at the same path.
+  MANIFEST="$WORK/polybridge.yaml"
+  printf '%s\n' 'provider: { name: hello, version: 0.1.0 }' 'runtime:' '  adapter: docker' '  params:' \
+    "    image: $IMAGE" "    mount: [\"$FILES:$FILES\"]" '    pass-env: [HELLO_TEST_READ_DELAY]' > "$MANIFEST"
+fi
+
 # ---------------------------------------------------------------- install
 step "install: polybridge init from the project's provider list"
-printf 'providers:\n  hello:\n    from: %s/polybridge.yaml\n' "$EXAMPLE" > "$WORK/polybridge.providers.yaml"
+printf 'providers:\n  hello:\n    from: %s\n' "$MANIFEST" > "$WORK/polybridge.providers.yaml"
 (cd "$WORK" && "$PB" init --engine "$ENGINE_NAME" -- -no-color > "$WORK/init.txt" 2>&1) || { cat "$WORK/init.txt"; die "polybridge init failed"; }
 grep -q 'ok (hello 0.1.0: 1 resource, 1 data source)' "$WORK/init.txt" || { cat "$WORK/init.txt"; die "init did not check the provider"; }
 INST="$PLUGINS/0.1.0/$TARGET"
@@ -73,7 +91,7 @@ ok "started the provider to check it; launcher in $INST, command in $STORE"
 ok "polybridge list shows it"
 grep -q "Installing polybridge.local/polybridge/hello v0.1.0" "$WORK/init.txt" || { cat "$WORK/init.txt"; die "init did not use the local plugin directory"; }
 ok "init found it in ~/.terraform.d/plugins, no CLI configuration"
-"$PB" add hello --env PB_E2E_REINSTALL=1 --from "$EXAMPLE/polybridge.yaml" > /dev/null
+"$PB" add hello --env PB_E2E_REINSTALL=1 --from "$MANIFEST" > /dev/null
 "$PB" list | grep -q "polybridge.local/polybridge/hello  0.1.0" || die "list after re-add"
 [[ "$(plan_code)" == "2" ]] || { cat "$WORK/plan.txt"; die "plan failed after changing the command (lock file hash?)"; }
 ok "changing the command needs no init: the lock file's hash covers only the launcher"
@@ -83,11 +101,11 @@ ok "changing the command needs no init: the lock file's hash covers only the lau
 ok "a different polybridge binary needs no init either"
 
 step "install: the provider's version is checked"
-set +e; "$PB" add hello --version 0.3.0 --from "$EXAMPLE/polybridge.yaml" > "$WORK/add-bad.txt" 2>&1; code=$?; set -e
+set +e; "$PB" add hello --version 0.3.0 --from "$MANIFEST" > "$WORK/add-bad.txt" 2>&1; code=$?; set -e
 [[ $code -ne 0 ]] && grep -q "Terraform is using hello 0.3.0, but .* started hello 0.1.0" "$WORK/add-bad.txt" || { cat "$WORK/add-bad.txt"; die "add accepted the wrong version"; }
 [[ ! -e "$PLUGINS/0.3.0" ]] || die "a failed add installed something"
 ok "add refuses a version the code doesn't report"
-"$PB" add hello --version 0.2.0 --no-check --from "$EXAMPLE/polybridge.yaml" > /dev/null
+"$PB" add hello --version 0.2.0 --no-check --from "$MANIFEST" > /dev/null
 MIS="$WORK/mismatch"
 mkdir -p "$MIS"
 printf '%s\n' 'terraform {' '  required_providers {' \
@@ -330,10 +348,14 @@ ok "invalid duration rejected at plan time"
 tf apply -auto-approve -var "root=$FILES" "${CUR[@]}" -var 'read_timeout=1s' > "$WORK/apply-timeout.txt" || { cat "$WORK/apply-timeout.txt"; die "apply with read_timeout failed"; }
 [[ "$(plan_code "${CUR[@]}" -var 'read_timeout=1s')" == "0" ]] || { cat "$WORK/plan.txt"; die "timeouts block caused a diff"; }
 ok "timeouts block stored in state, no diff"
-export HELLO_TEST_READ_DELAY=3
-start=$SECONDS
+# Compare with a normal plan: starting the provider costs more in a container.
+ms() { echo $(( $(date +%s%N) / 1000000 )); }
+start=$(ms); plan_code "${CUR[@]}" -var 'read_timeout=1s' > /dev/null; base=$(( $(ms) - start ))
+export HELLO_TEST_READ_DELAY=6
+start=$(ms)
 plan_fails 'within 1s (timeouts.read)' -var 'read_timeout=1s'
-(( SECONDS - start < 3 + 2 )) || die "plan took $((SECONDS - start))s; the read deadline was not enforced"
+took=$(( $(ms) - start ))
+(( took < base + 4000 )) || die "plan took ${took}ms (${base}ms without the delay); the 1s read deadline was not enforced"
 unset HELLO_TEST_READ_DELAY
 ok "slow ReadResource cut off after 1s, error names timeouts.read"
 tf apply -auto-approve -var "root=$FILES" "${CUR[@]}" > /dev/null
@@ -350,10 +372,15 @@ ok "all files removed"
 # ---------------------------------------------------------------- orphans
 step "no orphaned provider processes"
 sleep 1
-if pgrep -f "$EXAMPLE/.venv/bin/python.*provider.py|python3? provider.py|$EXAMPLE/.venv/bin/hello-provider" > /dev/null; then
+if [[ "$RUNTIME" == "docker" ]]; then
+  left="$(docker ps -a --filter label=polybridge.owner --filter "ancestor=$IMAGE" --format '{{.Names}} {{.Status}}')"
+  [[ -z "$left" ]] || { echo "$left"; die "containers left behind"; }
+  ok "no containers left"
+elif pgrep -f "$EXAMPLE/.venv/bin/python.*provider.py|python3? provider.py|$EXAMPLE/.venv/bin/hello-provider" > /dev/null; then
   pgrep -af "provider[.]py|hello-provider"
   die "provider processes left behind"
+else
+  ok "none left"
 fi
-ok "none left"
 
 printf '\n\033[1;32me2e passed: %s on %s, %d checks\033[0m\n' "$EXAMPLE_NAME" "$("$ENGINE" version | head -1)" "$pass"

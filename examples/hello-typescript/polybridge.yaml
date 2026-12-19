@@ -2,5 +2,7 @@ apiVersion: polybridge.dev/v1alpha1
 provider:
   name: greeting
 runtime:
-  command: ["node", "dist/provider.js"]
+  adapter: exec
+  params:
+    command: ["node", "dist/provider.js"]
   cwd: .

@@ -66,7 +66,7 @@ func TestParseInterspersed(t *testing.T) {
 func TestAddListRemove(t *testing.T) {
 	dir, config := sandbox(t)
 
-	out, err := run(t, "add", "hello", "--version", "0.1.0", "--no-check", "--env", "A=b", "--", "uvx", "hello-provider==0.1.0")
+	out, err := run(t, "add", "hello", "exec", "--version", "0.1.0", "--no-check", "--env", "A=b", "--", "uvx", "hello-provider==0.1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,22 +83,22 @@ func TestAddListRemove(t *testing.T) {
 	}
 	m := storeManifest(t, config, "hello", "0.1.0")
 	if m.Provider.Source != "polybridge.local/polybridge/hello" || m.Runtime.Env.Set["A"] != "b" ||
-		!reflect.DeepEqual(m.Runtime.Command, []string{"uvx", "hello-provider==0.1.0"}) || m.Runtime.Cwd != "" {
+		m.Runtime.Adapter != "exec" || !reflect.DeepEqual([]string(m.Runtime.Params["command"]), []string{"uvx", "hello-provider==0.1.0"}) || m.Runtime.Cwd != "" {
 		t.Fatalf("manifest: %+v", m)
 	}
 
 	// A second version sits next to the first; re-adding one replaces it.
-	if _, err := run(t, "add", "hello", "--version", "0.2.0", "--no-check", "--cwd", dir, "--", "python3", "-m", "hello"); err != nil {
+	if _, err := run(t, "add", "hello", "exec", "--version", "0.2.0", "--no-check", "--cwd", dir, "--", "python3", "-m", "hello"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := run(t, "add", "hello", "--version", "0.2.0", "--no-check", "--cwd", dir, "--", "python3", "-m", "hello"); err != nil {
+	if _, err := run(t, "add", "hello", "exec", "--version", "0.2.0", "--no-check", "--cwd", dir, "--", "python3", "-m", "hello"); err != nil {
 		t.Fatal(err)
 	}
 	out, err = run(t, "list")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "0.1.0") || !strings.Contains(out, "python3 -m hello  (in "+dir+")") {
+	if !strings.Contains(out, "0.1.0") || !strings.Contains(out, "exec -- python3 -m hello  (in "+dir+")") {
 		t.Fatalf("list:\n%s", out)
 	}
 
@@ -130,11 +130,17 @@ func TestAddErrors(t *testing.T) {
 		args []string
 		want string
 	}{
-		"no command":         {[]string{"hello", "--version", "1.0.0"}, "missing the command"},
-		"no-check without v": {[]string{"hello", "--no-check", "--", "x"}, "--no-check needs --version"},
-		"bad name":           {[]string{"Hello", "--version", "1.0.0", "--no-check", "--", "x"}, "lowercase"},
-		"bad version":        {[]string{"hello", "--version", "v1", "--no-check", "--", "x"}, "semantic version"},
-		"two names":          {[]string{"hello", "uvx", "--version", "1.0.0"}, "one provider name"},
+		"no adapter":         {[]string{"hello", "--version", "1.0.0"}, "missing the adapter"},
+		"old syntax":         {[]string{"hello", "--version", "1.0.0", "--", "uvx", "x"}, "polybridge add hello exec -- uvx x"},
+		"no command":         {[]string{"hello", "exec", "--version", "1.0.0", "--no-check"}, "needs a command after --"},
+		"no-check without v": {[]string{"hello", "exec", "--no-check", "--", "x"}, "--no-check needs --version"},
+		"bad name":           {[]string{"Hello", "exec", "--version", "1.0.0", "--no-check", "--", "x"}, "lowercase"},
+		"bad version":        {[]string{"hello", "exec", "--version", "v1", "--no-check", "--", "x"}, "semantic version"},
+		"unknown adapter":    {[]string{"hello", "podman", "x"}, "missing the adapter"},
+		"extra words":        {[]string{"hello", "docker", "img", "other", "--version", "1.0.0", "--no-check"}, `unexpected arguments ["other"]`},
+		"no image":           {[]string{"hello", "docker", "--version", "1.0.0", "--no-check"}, "needs <image>"},
+		"uv needs script":    {[]string{"hello", "uv", ".", "--version", "1.0.0", "--no-check"}, "needs --script"},
+		"rest not allowed":   {[]string{"hello", "uv", ".", "--script", "s", "--version", "1.0.0", "--no-check", "--", "x"}, "takes nothing after --"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -153,7 +159,7 @@ func TestAddErrors(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(foreign, "terraform-provider-x_v1.0.0"+exeSuffix()), nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := run(t, "add", "x", "--version", "1.0.0", "--no-check", "--", "x"); err == nil || !strings.Contains(err.Error(), "didn't install") {
+	if _, err := run(t, "add", "x", "exec", "--version", "1.0.0", "--no-check", "--", "x"); err == nil || !strings.Contains(err.Error(), "didn't install") {
 		t.Fatalf("foreign dir: %v", err)
 	}
 }
@@ -168,7 +174,8 @@ func TestSync(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(author, "polybridge.yaml"), []byte(`
 provider: { name: other, version: 2.0.0 }
 runtime:
-  command: [uv, run, provider.py]
+  adapter: uv
+  params: { project: ., script: provider.py }
   cwd: .
   env: { set: { X: "1" } }
 `), 0o644); err != nil {
@@ -179,7 +186,8 @@ runtime:
 providers:
   hello:
     version: 0.1.0
-    command: [uvx, hello-provider==0.1.0]
+    adapter: docker
+    params: { image: ghcr.io/me/hello:0.1.0, mount: [./data:/data] }
     cwd: sub
   other:
     from: author/polybridge.yaml
@@ -190,12 +198,15 @@ providers:
 		t.Fatal(err)
 	}
 	m := storeManifest(t, config, "other", "2.0.0")
-	if m.Runtime.Cwd != author || m.Runtime.Env.Set["X"] != "1" {
+	if m.Runtime.Cwd != author || m.Runtime.Env.Set["X"] != "1" || m.Runtime.Params["project"][0] != author {
 		t.Fatalf("from manifest: %+v", m.Runtime)
 	}
 	m = storeManifest(t, config, "hello", "0.1.0")
 	if m.Runtime.Cwd != filepath.Join(dir, "sub") {
 		t.Fatalf("cwd not relative to the project file: %q", m.Runtime.Cwd)
+	}
+	if m.Runtime.Adapter != "docker" || m.Runtime.Params["image"][0] != "ghcr.io/me/hello:0.1.0" || m.Runtime.Params["mount"][0] != "./data:/data" {
+		t.Fatalf("docker params: %+v", m.Runtime)
 	}
 
 	if err := os.WriteFile(project, []byte("providers:\n  wrong:\n    from: author/polybridge.yaml\n"), 0o644); err != nil {
@@ -224,7 +235,7 @@ func TestInitSyncsBeforeInvokingEngine(t *testing.T) {
 		t.Fatalf("missing project: exit %d, stdout %q, stderr %q", code, &stdout, &stderr)
 	}
 
-	if err := os.WriteFile(project, []byte("providers:\n  hello:\n    version: 0.1.0\n    command: [hello-provider]\n"), 0644); err != nil {
+	if err := os.WriteFile(project, []byte("providers:\n  hello:\n    version: 0.1.0\n    adapter: exec\n    params: {command: [hello-provider]}\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	stdout.Reset()
@@ -234,5 +245,40 @@ func TestInitSyncsBeforeInvokingEngine(t *testing.T) {
 	}
 	if !strings.HasSuffix(stdout.String(), "init\n-input=false\n") {
 		t.Fatalf("engine arguments missing from %q", &stdout)
+	}
+}
+
+func TestAddAdapters(t *testing.T) {
+	_, config := sandbox(t)
+	work := t.TempDir()
+	t.Chdir(work)
+
+	// uv: the project path is made absolute; the provider name may come first or not at all.
+	if _, err := run(t, "add", "hello", "uv", "proj", "--script", "hello-provider", "--version", "0.1.0", "--no-check"); err != nil {
+		t.Fatal(err)
+	}
+	m := storeManifest(t, config, "hello", "0.1.0")
+	if m.Runtime.Adapter != "uv" || m.Runtime.Params["project"][0] != filepath.Join(work, "proj") || m.Runtime.Params["script"][0] != "hello-provider" {
+		t.Fatalf("uv: %+v", m.Runtime)
+	}
+
+	// docker: positional image, repeatable flags, container args after --.
+	if _, err := run(t, "add", "hello", "docker", "ghcr.io/me/hello:0.2.0", "--mount", "./a:/a", "--mount", "/b:/b",
+		"--arg=--network=host", "--version", "0.2.0", "--no-check", "--", "--verbose"); err != nil {
+		t.Fatal(err)
+	}
+	m = storeManifest(t, config, "hello", "0.2.0")
+	want := map[string]manifest.StringList{
+		"image": {"ghcr.io/me/hello:0.2.0"}, "mount": {"./a:/a", "/b:/b"}, "arg": {"--network=host"}, "args": {"--verbose"},
+	}
+	if m.Runtime.Adapter != "docker" || !reflect.DeepEqual(m.Runtime.Params, want) {
+		t.Fatalf("docker: %+v", m.Runtime.Params)
+	}
+	out, err := run(t, "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "docker ghcr.io/me/hello:0.2.0 --mount ./a:/a --mount /b:/b --arg --network=host -- --verbose") {
+		t.Fatalf("list:\n%s", out)
 	}
 }

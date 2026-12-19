@@ -1,0 +1,8 @@
+# Only what examples/hello-python-sdk/Dockerfile copies.
+*
+!sdk/python
+!examples/hello-python-sdk
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache

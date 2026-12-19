@@ -52,12 +52,13 @@ The author publishes the code (e.g. to PyPI). The user decides how to run it and
 `polybridge` CLI:
 
 ```console
-$ polybridge add hello -- uvx hello-provider==0.1.0
-Starting `uvx hello-provider==0.1.0` to check it... ok (hello 0.1.0: 1 resource, 1 data source)
+$ polybridge add hello exec -- uvx hello-provider==0.1.0
+Starting `exec -- uvx hello-provider==0.1.0` to check it... ok (hello 0.1.0: 1 resource, 1 data source)
 
 Installed polybridge.local/polybridge/hello 0.1.0
   shim:    ~/.terraform.d/plugins/polybridge.local/polybridge/hello/0.1.0/linux_amd64/terraform-provider-hello_v0.1.0
-  command: ~/.config/polybridge/providers/polybridge.local/polybridge/hello/0.1.0.yaml
+  runtime: exec -- uvx hello-provider==0.1.0
+  saved:   ~/.config/polybridge/providers/polybridge.local/polybridge/hello/0.1.0.yaml
 
 Use it with:
   terraform {
@@ -67,8 +68,9 @@ Use it with:
   }
 ```
 
-The user can choose any command that starts the provider and can reach the shim’s Unix socket, such as
-`python3 -m hello_provider` or a virtualenv’s Python. `terraform init` and `tofu init` find the provider in
+The user picks an adapter: `exec` runs any command (`python3 -m hello_provider`, a virtualenv's Python, a binary),
+`uv` runs a Python project's script, and `docker` runs an image
+(`polybridge add hello docker ghcr.io/me/hello:0.1.0`, native Docker Engine on Linux). `terraform init` and `tofu init` find the provider in
 their default local plugin directory.
 
 - `add` starts the provider once, so a broken command fails now and not in the middle of a plan. It reads the
@@ -81,15 +83,16 @@ their default local plugin directory.
   ```yaml
   providers:
     hello:
-      command: ["uvx", "hello-provider==0.1.0"]
+      adapter: exec
+      params: {command: ["uvx", "hello-provider==0.1.0"]}
     mydev:
       from: ../my-provider/polybridge.yaml   # an author's checkout, run with its own manifest
   ```
 
 The `polybridge` binary is both the CLI and the shim. `add` writes a tiny launcher into the plugin directory as
 `terraform-provider-hello_v0.1.0` (`exec polybridge shim "$0" "$@"`, so `polybridge` must be on `PATH`) and keeps the
-command in `~/.config/polybridge`. The launcher is identical for every install, so Terraform's lock file hash
-doesn't change when the command, the machine, the platform or polybridge itself changes. `--plugin-dir` (or
+runtime in `~/.config/polybridge`. The launcher is identical for every install, so Terraform's lock file hash
+doesn't change when the runtime, the machine, the platform or polybridge itself changes. `--plugin-dir` (or
 `$POLYBRIDGE_PLUGIN_DIR`) installs elsewhere. If your CLI config has its own `provider_installation` block, which
 turns the local plugin directory off, `add` prints the `filesystem_mirror` block to add.
 
@@ -105,7 +108,7 @@ Terraform/OpenTofu ──tfplugin6──▶ shim (Go, terraform-provider-<name>)
 
 1. Terraform starts `terraform-provider-<name>`, the launcher, which runs `polybridge shim`.
 2. The shim reads the provider's manifest (from `~/.config/polybridge`, next to the binary, or `$POLYBRIDGE_MANIFEST`) and starts
-   `runtime.command` with `POLYBRIDGE_ADDR=unix:///…/s.sock`, in Terraform's working directory unless the manifest
+   the command its runtime adapter (`exec`, `uv`, `docker`; see [`.docs/adapters.md`](.docs/adapters.md)) builds, with `POLYBRIDGE_ADDR=unix:///…/s.sock`, in Terraform's working directory unless the manifest
    sets `cwd`.
 3. Your code serves `ProviderService` on that address. The shim calls `GetSchema`, checks the provider's name and
    version against the manifest, builds the Terraform schema at runtime, and forwards every operation. Values travel as JSON.

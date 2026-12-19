@@ -35,11 +35,11 @@ func TestLoadFromStore(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(store), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(store, []byte("provider: {name: hello}\nruntime: {command: [x]}\n"), 0o644); err != nil {
+	if err := os.WriteFile(store, []byte("provider: {name: hello}\nruntime: {adapter: exec, params: {command: [x]}}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	m, err := Load(exe)
-	if err != nil || m.Runtime.Command[0] != "x" {
+	if err != nil || m.Runtime.Params["command"][0] != "x" {
 		t.Fatalf("got %+v, %v", m, err)
 	}
 }

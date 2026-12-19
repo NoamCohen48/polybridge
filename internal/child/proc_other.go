@@ -8,7 +8,7 @@ import (
 )
 
 func sysProcAttr() *syscall.SysProcAttr {
-	// No Pdeathsig outside Linux: the child must also watch POLYBRIDGE_PARENT_PID.
+	// No Pdeathsig outside Linux: the child exits when its stdin (the shim's pipe) closes.
 	return &syscall.SysProcAttr{Setpgid: true}
 }
 

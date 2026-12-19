@@ -21,31 +21,34 @@ There are two ways to write one:
 
 ## The contract
 
-The shim starts your command with these environment variables, on top of Terraform's environment:
+The shim starts your provider with these environment variables, on top of Terraform's environment:
 
 | Variable | Meaning |
 |---|---|
 | `POLYBRIDGE_ADDR` | Where to listen, e.g. `unix:///tmp/pb-1234-5678/s.sock`. Serve gRPC on this unix socket, without TLS |
 | `POLYBRIDGE_PROTOCOL_VERSION` | The protocol version the shim speaks, e.g. `1.0` |
-| `POLYBRIDGE_PARENT_PID` | The shim's process id. Exit if it goes away (the shim also kills your process group, and on Linux sets a parent-death signal) |
 
 Your program must:
 
 1. Listen on `POLYBRIDGE_ADDR` within the start timeout (30 s by default).
 2. Answer `GetSchema`. The shim retries it until you're ready.
-3. Keep serving until it's stopped. The shim sends SIGTERM to your process group when Terraform is done, then
-   SIGKILL after 3 seconds.
+3. Keep serving until it's stopped, then exit: on SIGTERM, and when **stdin reaches end of file**. The shim holds
+   your stdin open and closes it when Terraform is done; if the shim is killed, the kernel closes it. Don't read
+   stdin for anything else. After SIGTERM the shim waits 3 seconds, then sends SIGKILL to your process group.
+
+The SDKs do all of this. Reading stdin until EOF is what lets a provider in a container notice the shim is gone:
+`docker run -i` passes the end of file into the container, where a process-group kill can't reach.
 
 Write logs to stdout or stderr. The shim forwards each line to Terraform's log (`TF_LOG=DEBUG`).
 
 ## The development loop
 
-Install your working copy once, with a command that always runs your current code. Leave out `--cwd`, so the
+Install your working copy once, with a runtime that always runs your current code. Leave out `--cwd`, so the
 provider runs in Terraform's working directory and relative paths in configurations mean what users expect:
 
 ```bash
-polybridge add hello -- uv run --project ~/src/hello-provider hello-provider   # Python
-polybridge add greeting -- node ~/src/greeting/dist/provider.js              # Node
+polybridge add hello uv ~/src/hello-provider --script hello-provider   # Python
+polybridge add greeting exec -- node ~/src/greeting/dist/provider.js   # Node
 ```
 
 Every Terraform command starts the provider fresh, so after an edit just run `terraform plan` or `apply` again.
@@ -159,7 +162,7 @@ export HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/home/.config" XDG_DATA_HOME="$WO
 export CHECKPOINT_DISABLE=1
 unset TF_CLI_CONFIG_FILE
 
-polybridge add hello -- uv run --project "$PWD" hello-provider
+polybridge add hello uv "$PWD" --script hello-provider
 cp tests/tf/main.tf "$WORK/" && cd "$WORK"
 terraform init
 terraform apply -auto-approve
@@ -178,7 +181,7 @@ README:
 
 ````markdown
 ```bash
-polybridge add hello -- uvx hello-provider==0.3.0
+polybridge add hello exec -- uvx hello-provider==0.3.0
 ```
 
 ```hcl
@@ -191,6 +194,12 @@ terraform {
 ````
 
 Users choose how to run it, so document the package and version, and treat the command as a suggestion.
+
+**A container image** works with `polybridge add hello docker ghcr.io/me/hello:0.3.0`. Make the provider the
+image's entrypoint. The container runs as the user's uid and gid (with rootful Docker), so don't depend on running as root
+or on a writable home directory. The socket directory is mounted at `/run/polybridge`; the rest of the host is
+hidden unless the user adds `--mount`. See
+[`examples/hello-python-sdk/Dockerfile`](https://github.com/NoamCohen48/polybridge/blob/main/examples/hello-python-sdk/Dockerfile).
 
 Before each release:
 

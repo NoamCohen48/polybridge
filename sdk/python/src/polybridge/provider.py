@@ -13,7 +13,6 @@ import re
 import signal
 import sys
 import threading
-import time
 import traceback
 from collections.abc import Awaitable, Callable, Mapping
 from concurrent import futures
@@ -387,41 +386,49 @@ class Provider:
                 "Run it through Terraform/OpenTofu, or pass --schema to print its schema."
             )
         self.schema()  # fail fast on schema errors, before Terraform asks
-        _exit_when_parent_dies()
+        stopped = threading.Event()  # set by the stdin watcher
+        # A signal handler runs on the main thread, possibly while it holds
+        # stopped's lock inside wait(); stopped.set() there would deadlock. So
+        # SIGTERM only sets a flag, and the main thread polls it. Installed
+        # before listening: the shim may stop us as soon as the socket exists.
+        terminated: list[int] = []
+        signal.signal(signal.SIGTERM, lambda signum, _: terminated.append(signum))
         server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
         rpc.add_ProviderServiceServicer_to_server(Servicer(self), server)
         server.add_insecure_port(addr)
         server.start()
-        stopped = threading.Event()
-
-        signal.signal(signal.SIGTERM, lambda *_: stopped.set())
+        _stop_when_stdin_closes(stopped)
         print(f"polybridge: provider {self.name!r} listening on {addr}", file=sys.stderr, flush=True)
-        stopped.wait()
+        while not terminated and not stopped.wait(0.2):
+            pass
         # Let in-flight calls finish briefly, then exit without joining busy worker
-        # threads: the shim SIGKILLs the process group 3 seconds after SIGTERM.
-        server.stop(grace=1).wait()
-        sys.stderr.flush()
-        os._exit(0)
+        # threads (a normal exit would wait for them). The wait is bounded in case
+        # a handler is stuck, and os._exit runs even if stderr's reader (the
+        # shim) is gone and the flush fails.
+        try:
+            server.stop(grace=1).wait(timeout=2)
+            sys.stderr.flush()
+        finally:
+            os._exit(0)
 
 
 def _doc(cls: type) -> str:
     return inspect.cleandoc(cls.__dict__.get("__doc__") or "")
 
 
-def _exit_when_parent_dies() -> None:
-    parent = int(os.environ.get("POLYBRIDGE_PARENT_PID", "0"))
-    if not parent:
-        return
+def _stop_when_stdin_closes(stopped: threading.Event) -> None:
+    """The shim holds our stdin open and never writes to it. EOF means the shim is
+    gone (even if it was SIGKILLed, and through uv, npx or docker run -i)."""
 
     def watch() -> None:
-        while True:
-            time.sleep(1)
-            try:
-                os.kill(parent, 0)
-            except (ProcessLookupError, PermissionError):  # gone, or the pid now belongs to someone else
-                os._exit(0)
+        try:
+            while os.read(0, 4096):
+                pass
+        except OSError:
+            return  # no usable stdin: rely on the shim's signals
+        stopped.set()
 
-    threading.Thread(target=watch, daemon=True, name="polybridge-parent-watch").start()
+    threading.Thread(target=watch, daemon=True, name="polybridge-stdin-watch").start()
 
 
 # ---------------------------------------------------------------- gRPC servicer

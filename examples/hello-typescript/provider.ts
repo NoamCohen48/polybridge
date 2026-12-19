@@ -136,14 +136,7 @@ server.bindAsync(address, ServerCredentials.createInsecure(), (error) => {
   if (error) throw error;
 });
 
-// Belt and braces next to the shim's process-group kill: exit once the shim is gone.
-const parent = Number(process.env.POLYBRIDGE_PARENT_PID ?? 0);
-if (parent) {
-  setInterval(() => {
-    try {
-      process.kill(parent, 0);
-    } catch {
-      process.exit(0); // gone, or the pid now belongs to someone else (EPERM)
-    }
-  }, 1000).unref();
-}
+// The shim holds our stdin open and never writes to it: EOF means it is gone, even if it was SIGKILLed.
+process.stdin.on("end", () => process.exit(0));
+process.stdin.on("error", () => {});
+process.stdin.resume();

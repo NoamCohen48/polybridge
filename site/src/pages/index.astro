@@ -45,13 +45,15 @@ const typescript = `const handlers = {
 };`;
 
 const author = `# in your provider's checkout
-polybridge add hello -- uv run --project "$PWD" hello-provider
+polybridge add hello uv . --script hello-provider
 terraform apply`;
 
 const user = `# polybridge.providers.yaml
 providers:
   hello:
-    command: ["uvx", "hello-provider==0.1.0"]
+    adapter: docker
+    params:
+      image: ghcr.io/me/hello:0.1.0
 
 polybridge init
 terraform apply`;

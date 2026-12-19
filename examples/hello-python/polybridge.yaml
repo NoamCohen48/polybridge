@@ -3,8 +3,10 @@ provider:
   name: hello
   version: 0.1.0
 runtime:
-  # --frozen: never resolve dependencies at provider start-up; uv.lock is the source.
-  command: ["uv", "run", "--frozen", "--quiet", "provider.py"]
+  adapter: uv
+  params:
+    project: .            # this directory, relative to this file
+    script: provider.py
   cwd: .   # the example directory (default: Terraform's working directory)
   env:
     set:

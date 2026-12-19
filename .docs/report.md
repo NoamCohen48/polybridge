@@ -737,3 +737,29 @@ element stops at the set (the framework addresses set elements by value, not ind
 bogus list index. The TypeScript example now rejects a shim with another protocol major version and exits
 when the shim's pid is gone, like the Python examples. Left as is on purpose: `remove --plugin-dir X` deletes
 the store manifest even when the same provider is installed in another plugin dir (rare; re-run `add`).
+
+### 2026-12-19: runtime adapters, containers
+
+Running a provider in a container didn't work: the shim's Unix socket lives in a host temp dir, the container
+runs as root and makes a socket the shim can't open, a SIGKILLed shim leaves the container running (the
+process-group kill reaches only the `docker` CLI), and so on. Instead of special-casing `docker run` in the
+command runner, the shim now gets its command from a runtime adapter (`internal/adapter`): `exec` (any command,
+the old behaviour), `uv` (a project script, `uv sync` at install time, `uv run --frozen` at run time) and
+`docker` (mounts the socket dir at `/run/polybridge`, runs as the user's uid with rootful Docker, labels the
+container with the shim's pid, `docker rm -f` on stop, sweeps containers of dead shims on the next start). The
+shim keeps the process group, timeouts, logs and SIGTERM→SIGKILL; adapters only describe the launch, prepare at
+install time and clean up. The manifest's `runtime.command` became `runtime.adapter` + `runtime.params`, and
+`polybridge add NAME ADAPTER [args] [flags] [-- rest]` takes each adapter's params as flags. Problem, options
+(stdio rejected) and the plan for user-written adapters (Yaegi) are in `adapters.md`.
+
+`POLYBRIDGE_PARENT_PID` is gone. The shim holds the provider's stdin open and closes it on stop; a killed shim's
+stdin is closed by the kernel, and `docker run -i` carries the EOF into the container, which a pid check
+can't see. Providers exit on SIGTERM or stdin EOF; the SDK and both examples do. Docker Desktop and macOS are
+refused for now (no socket sharing through the VM). A container start costs about 0.75 s, so a plan of the
+example took 3.9 s in Docker against 0.6 s locally.
+
+Found on the way: the SDK's SIGTERM handler called `Event.set()` while the main thread waited on the same
+event, which can deadlock (the handler runs on the main thread, inside `wait()`). The PARENT_PID watcher's
+`os._exit` had hidden it; with it gone, e2e left providers behind. The handler now only records the signal and
+the main loop polls. `make e2e-docker chaos-docker` run the e2e scenario and the SIGKILL test with the SDK
+example as a container, in CI too.

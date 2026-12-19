@@ -43,8 +43,13 @@ type Provider struct {
 	Source string `yaml:"source,omitempty"`
 }
 
+// Runtime says how to run the provider: which adapter (internal/adapter) and
+// its parameters.
 type Runtime struct {
-	Command []string `yaml:"command"`
+	Adapter string `yaml:"adapter"`
+	// Params are the adapter's parameters, e.g. {image: ghcr.io/me/hello:1.0}.
+	// Relative paths in path parameters resolve against the manifest's directory.
+	Params map[string]StringList `yaml:"params,omitempty"`
 	// Cwd is where the child runs, relative to the manifest's directory.
 	// Empty: the shim's own working directory, which is Terraform's.
 	Cwd          string `yaml:"cwd,omitempty"`
@@ -54,6 +59,32 @@ type Runtime struct {
 
 type Env struct {
 	Set map[string]string `yaml:"set,omitempty"`
+}
+
+// StringList is a parameter value: a YAML scalar or a list of scalars.
+type StringList []string
+
+func (l *StringList) UnmarshalYAML(n *yaml.Node) error {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		*l = StringList{n.Value}
+		return nil
+	case yaml.SequenceNode:
+		var out []string
+		if err := n.Decode(&out); err != nil {
+			return err
+		}
+		*l = out
+		return nil
+	}
+	return fmt.Errorf("line %d: want a string or a list of strings", n.Line)
+}
+
+func (l StringList) MarshalYAML() (any, error) {
+	if len(l) == 1 {
+		return l[0], nil
+	}
+	return []string(l), nil
 }
 
 // Load finds the manifest for the shim binary at exePath:
@@ -86,7 +117,7 @@ func Load(exePath string) (*Manifest, error) {
 	p = addr.StorePath(dir)
 	if _, err := os.Stat(p); err != nil {
 		return nil, fmt.Errorf("polybridge: %s %s is not installed on this machine (no %s). Install it with "+
-			"`polybridge add %s --version %s -- <command>` or `polybridge sync`", addr, addr.Version, p, addr.Name, addr.Version)
+			"`polybridge add %s --version %s <adapter> ...` or `polybridge sync`", addr, addr.Version, p, addr.Name, addr.Version)
 	}
 	return loadFile(p, "installed by polybridge add")
 }
@@ -176,8 +207,8 @@ func (m *Manifest) validate() error {
 	if m.APIVersion != "" && m.APIVersion != APIVersion {
 		return fmt.Errorf("apiVersion %q is not supported, use %q", m.APIVersion, APIVersion)
 	}
-	if len(m.Runtime.Command) == 0 {
-		return errors.New("runtime.command is required, e.g. [\"uv\", \"run\", \"provider.py\"]")
+	if m.Runtime.Adapter == "" {
+		return errors.New("runtime.adapter is required, e.g. exec, uv or docker")
 	}
 	if m.Runtime.StartTimeout != "" {
 		if _, err := time.ParseDuration(m.Runtime.StartTimeout); err != nil {

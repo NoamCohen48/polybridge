@@ -21,6 +21,8 @@ Write Terraform/OpenTofu providers in any language: a generic Go shim (`cmd/`, `
 
 - `site/`: the docs site (Astro + Starlight), deployed to GitHub Pages. User docs live in
   `site/src/content/docs/docs/`; there is no separate `docs/` folder. `make site` builds it.
+- `internal/adapter`: runtime adapters (`exec`, `uv`, `docker`): how the shim runs a provider. See
+  `.docs/adapters.md`.
 - `sdk/python`: the Python SDK. `examples/hello-python-sdk` uses it; `examples/hello-python` is the same provider on
   raw stubs. Both must keep passing the same `scripts/e2e.sh` scenario.
 
@@ -33,3 +35,5 @@ Write Terraform/OpenTofu providers in any language: a generic Go shim (`cmd/`, `
   One example: `scripts/e2e.sh tofu hello-python-sdk`
 - `make chaos`: SIGKILL the shim mid-plan and check the child process tree dies. Run e2e for the same
   engine first. OpenTofu is the default and `CHAOS_ENGINE=terraform` selects Terraform.
+- `make e2e-docker chaos-docker`: the same scenario and kill test with the SDK example in a container (docker
+  adapter, `examples/hello-python-sdk/Dockerfile`). Needs a native Docker Engine.

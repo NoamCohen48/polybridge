@@ -11,6 +11,8 @@ import (
 	"sort"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/NoamCohen48/polybridge/internal/manifest"
 )
 
 // projectFile is polybridge.providers.yaml: the providers a project uses,
@@ -19,7 +21,8 @@ import (
 //	providers:
 //	  hello:
 //	    version: 0.1.0                       # optional when the provider reports it
-//	    command: ["uvx", "hello-provider==0.1.0"]
+//	    adapter: docker                      # how to run it: exec, uv, docker
+//	    params: { image: ghcr.io/me/hello:0.1.0 }  # relative paths: relative to this file
 //	    cwd: ./provider                      # relative to this file; default: Terraform's directory
 //	    env: { LOG_LEVEL: debug }
 //	  other:
@@ -29,12 +32,13 @@ type projectFile struct {
 }
 
 type projectEntry struct {
-	Version      string            `yaml:"version"`
-	Command      []string          `yaml:"command"`
-	Cwd          string            `yaml:"cwd"`
-	Env          map[string]string `yaml:"env"`
-	StartTimeout string            `yaml:"startTimeout"`
-	From         string            `yaml:"from"`
+	Version      string                         `yaml:"version"`
+	Adapter      string                         `yaml:"adapter"`
+	Params       map[string]manifest.StringList `yaml:"params"`
+	Cwd          string                         `yaml:"cwd"`
+	Env          map[string]string              `yaml:"env"`
+	StartTimeout string                         `yaml:"startTimeout"`
+	From         string                         `yaml:"from"`
 }
 
 type syncOptions struct {
@@ -126,8 +130,8 @@ func readProject(path string) ([]spec, error) {
 			s.env[k] = v
 		}
 		switch {
-		case e.From != "" && len(e.Command) > 0:
-			return nil, fmt.Errorf("%s: provider %q sets both from and command", path, n)
+		case e.From != "" && (e.Adapter != "" || len(e.Params) > 0):
+			return nil, fmt.Errorf("%s: provider %q sets both from and adapter", path, n)
 		case e.From != "":
 			s.name = ""
 			if err := s.fromManifest(rel(e.From)); err != nil {
@@ -137,10 +141,13 @@ func readProject(path string) ([]spec, error) {
 				return nil, fmt.Errorf("%s: provider %q comes from %s, which is the %q provider", path, n, e.From, s.name)
 			}
 			s.name = n
-		case len(e.Command) == 0:
-			return nil, fmt.Errorf("%s: provider %q needs a command (or from)", path, n)
+		case e.Adapter == "":
+			return nil, fmt.Errorf("%s: provider %q needs an adapter (or from)", path, n)
 		default:
-			s.command = e.Command
+			s.adapter, s.base, s.params = e.Adapter, base, map[string][]string{}
+			for k, v := range e.Params {
+				s.params[k] = v
+			}
 		}
 		out = append(out, s)
 	}

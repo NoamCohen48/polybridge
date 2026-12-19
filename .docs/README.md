@@ -5,6 +5,7 @@
 | Doc | What it answers |
 |---|---|
 | **[report.md](report.md)** | **Current source of truth:** plan, design after the gRPC switch, decision log, M0 results |
+| [adapters.md](adapters.md) | How providers are run: runtime adapters (`exec`, `uv`, `docker`), containers, why not stdio, user adapters later |
 | [product.md](product.md) | Why this exists, who it's for, how it's positioned, what success looks like |
 | [requirements.md](requirements.md) | What it must do (functional and non-functional), with IDs and priorities |
 | [design.md](design.md) | How it works: architecture, wire protocol, schema and value model, lifecycle, packaging, roadmap |

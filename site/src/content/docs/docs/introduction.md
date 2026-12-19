@@ -26,8 +26,8 @@ create, read, update and delete, and publish the result as an ordinary package f
 compile or upload a Terraform plugin.
 
 **End users** consume a provider in their Terraform configuration. They install `polybridge` once, then choose
-the command that runs each provider on their machine, such as `uvx hello-provider==0.1.0` or their own
-interpreter. Nothing about the runtime is fixed by the author.
+how each provider runs on their machine: a command such as `uvx hello-provider==0.1.0`, their own interpreter,
+or a container image. Nothing about the runtime is fixed by the author.
 
 ## Where to start
 

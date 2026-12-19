@@ -20,7 +20,7 @@ TF_LOG=DEBUG terraform plan 2>&1 | grep polybridge
 
 The usual causes:
 
-- **`… is not installed on this machine`.** The launcher is there but the stored command isn't, for example after
+- **`… is not installed on this machine`.** The launcher is there but the stored runtime isn't, for example after
   deleting the config directory or with a different `POLYBRIDGE_CONFIG_DIR`. Run `polybridge sync`, or the
   `polybridge add` line again.
 - **`polybridge: not found`.** Terraform can't find `polybridge` on its `PATH`. Put it there, or set
@@ -29,11 +29,11 @@ The usual causes:
 ## Version mismatch
 
 ```
-version mismatch: Terraform is using hello 0.3.0, but `uvx hello-provider` started hello 0.2.0
+version mismatch: Terraform is using hello 0.3.0, but `exec -- uvx hello-provider` started hello 0.2.0
 ```
 
-The command runs other code than the version you installed. Pin the version in the command
-(`uvx hello-provider==0.3.0`), or install the version it does run and use that in `required_providers`. Provider
+The runtime runs other code than the version you installed. Pin the version in the command or image tag
+(`uvx hello-provider==0.3.0`, `ghcr.io/me/hello:0.3.0`), or install the version it does run and use that in `required_providers`. Provider
 authors see this after bumping `version`: run `polybridge add` again.
 
 ## `terraform init` can't find the provider
@@ -53,8 +53,8 @@ your CLI configuration has a `provider_installation` block. Add the `filesystem_
 provider "…" did not listen on $POLYBRIDGE_ADDR within 30s
 ```
 
-The command started but never served. It's slow to start (raise `--start-timeout`), or it isn't a PolyBridge
-provider (check the command). The error includes the provider's last lines of output.
+The provider started but never served. It's slow to start (raise `--start-timeout`), or it isn't a PolyBridge
+provider (check the runtime in `polybridge list`). The error includes the provider's last lines of output.
 
 ## Provider exited at start-up
 
@@ -62,9 +62,12 @@ provider (check the command). The error includes the provider's last lines of ou
 provider process "…" exited before it started listening
 ```
 
-The command failed. The last lines of its output are in the error, typically a Python traceback or "command not
-found". Run the command yourself to see it in full. It will complain that `POLYBRIDGE_ADDR` isn't set, which is
-expected, but import errors show up before that.
+The provider failed. The last lines of its output are in the error, typically a Python traceback or "command not
+found". Run the command yourself to see it in full (`docker run --rm IMAGE` for the docker adapter). It will complain
+that `POLYBRIDGE_ADDR` isn't set, which is expected, but import errors show up before that.
+
+With the docker adapter, `can't reach Docker` means the `docker` CLI can't talk to the daemon, and a message about
+Docker Desktop means the socket can't be shared with its VM: use a native Docker Engine on Linux.
 
 ## Lock file checksum mismatch
 

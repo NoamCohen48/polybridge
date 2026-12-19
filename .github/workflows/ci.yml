@@ -46,7 +46,7 @@ jobs:
   e2e:
     name: End to end (${{ matrix.engine }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -79,3 +79,7 @@ jobs:
         env:
           ENGINE: ${{ matrix.engine }}
         run: make e2e chaos ENGINES="$ENGINE" CHAOS_ENGINE="$ENGINE"
+      - name: Run them with the provider in a container
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: make e2e-docker chaos-docker ENGINES="$ENGINE" CHAOS_ENGINE="$ENGINE"

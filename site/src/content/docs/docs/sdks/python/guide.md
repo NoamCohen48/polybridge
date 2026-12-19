@@ -79,11 +79,10 @@ and isn't checked.
 
 ## The development loop
 
-Install your checkout once, using `uv run` so the provider always runs your current code:
+Install your checkout once with the `uv` adapter, so the provider always runs your current code:
 
 ```bash
-cd hello-provider
-polybridge add hello -- uv run --project "$PWD" hello-provider
+polybridge add hello uv ./hello-provider --script hello-provider
 ```
 
 Then edit and run `terraform plan` or `apply`; there's nothing to rebuild. After bumping `version` in

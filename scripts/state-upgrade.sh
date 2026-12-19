@@ -91,7 +91,7 @@ EOF_CONFIG
 }
 
 install() {
-  polybridge add migration -- uv run --frozen --project "$SDK" python "$WORK/provider.py" "$1"
+  polybridge add migration exec -- uv run --frozen --project "$SDK" python "$WORK/provider.py" "$1"
 }
 
 tf() { "$ENGINE" "$@" -no-color; }
