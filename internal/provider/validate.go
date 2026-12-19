@@ -111,7 +111,7 @@ func validate(ctx context.Context, b *Bridge, diags *diag.Diagnostics, what stri
 		diags.AddError(what+" failed", rpcError(c, err))
 		return
 	}
-	addDiagnostics(diags, out)
+	addDiagnostics(diags, raw.Type(), out)
 }
 
 func rulesAs[T any](rs []schema.Rule) []T {

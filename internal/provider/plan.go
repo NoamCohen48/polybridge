@@ -50,13 +50,13 @@ func (r *polyResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 		resp.Diagnostics.AddError(r.title("PlanResource failed"), rpcError(c, err))
 		return
 	}
-	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
+	addDiagnostics(&resp.Diagnostics, r.def.typ, out.GetDiagnostics())
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	for _, p := range out.GetRequiresReplace() {
-		fp, ok := toFrameworkPath(p)
+		fp, ok := toFrameworkPath(p, r.def.typ)
 		if !ok {
 			resp.Diagnostics.AddError(r.title("Invalid plan returned by the provider"),
 				fmt.Sprintf("PlanResource for resource %q returned requires_replace path %s, which does not start at an attribute.",

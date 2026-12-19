@@ -14,6 +14,8 @@ const proto = loadSync(resolve(__dirname, "../../../protocol/polybridge/v1/provi
 });
 const { ProviderService } = (loadPackageDefinition(proto) as unknown as ProtoGrpcType).polybridge.v1;
 
+const PROTOCOL_VERSION = "1.0";
+
 type FileState = { path: string; content: string; id: string };
 const json = (value: unknown) => Buffer.from(JSON.stringify(value));
 const parse = <T>(bytes?: Buffer | null) => JSON.parse(bytes?.toString("utf8") || "{}") as T;
@@ -23,9 +25,20 @@ type Handlers = "GetSchema" | "ConfigureProvider" | "ReadDataSource" | "CreateRe
   | "UpdateResource" | "DeleteResource";
 
 const handlers: Pick<ProviderServiceHandlers, Handlers> = {
-  GetSchema(_call, reply) {
+  GetSchema(call, reply) {
+    const shim = call.request.protocol_version ?? "";
+    if (shim && shim.split(".")[0] !== PROTOCOL_VERSION.split(".")[0]) {
+      reply(null, {
+        diagnostics: [{
+          severity: "SEVERITY_ERROR",
+          summary: "Protocol version mismatch",
+          detail: `The shim speaks ${shim}, this provider speaks ${PROTOCOL_VERSION}.`,
+        }],
+      });
+      return;
+    }
     reply(null, {
-      protocol_version: "1.0",
+      protocol_version: PROTOCOL_VERSION,
       provider_name: "greeting",
       provider_version: version,
       schema: {
@@ -122,3 +135,15 @@ server.addService(ProviderService.service, guarded);
 server.bindAsync(address, ServerCredentials.createInsecure(), (error) => {
   if (error) throw error;
 });
+
+// Belt and braces next to the shim's process-group kill: exit once the shim is gone.
+const parent = Number(process.env.POLYBRIDGE_PARENT_PID ?? 0);
+if (parent) {
+  setInterval(() => {
+    try {
+      process.kill(parent, 0);
+    } catch {
+      process.exit(0); // gone, or the pid now belongs to someone else (EPERM)
+    }
+  }, 1000).unref();
+}

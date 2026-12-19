@@ -730,5 +730,10 @@ info); store manifests are `0600` since `env` may hold secrets; a cancelled firs
 exception in a handler becomes a diagnostic, `NotFound` in `delete` counts as success, `ctx.private = {...}`
 works, sets of collections and fields named like lifecycle methods are rejected at schema time, one explicit
 `required`/`optional` infers the other, timedelta timeouts format exactly, SIGTERM exits within a second.
-Release now checks only the SDK version; all actions are pinned to commit SHAs. Left open: diagnostic paths
-into set elements are converted as list indexes (needs the schema in `toFrameworkPath`).
+Release now checks only the SDK version; all actions are pinned to commit SHAs.
+
+Follow-up: `toFrameworkPath` walks the schema type, so a diagnostic or `requires_replace` path into a set
+element stops at the set (the framework addresses set elements by value, not index) instead of becoming a
+bogus list index. The TypeScript example now rejects a shim with another protocol major version and exits
+when the shim's pid is gone, like the Python examples. Left as is on purpose: `remove --plugin-dir X` deletes
+the store manifest even when the same provider is installed in another plugin dir (rare; re-run `add`).

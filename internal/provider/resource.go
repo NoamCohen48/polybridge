@@ -55,7 +55,7 @@ func (r *polyResource) Create(ctx context.Context, req resource.CreateRequest, r
 		resp.Diagnostics.AddError(r.title("CreateResource failed"), r.rpcErr(c, err, dl))
 		return
 	}
-	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
+	addDiagnostics(&resp.Diagnostics, r.def.typ, out.GetDiagnostics())
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -87,7 +87,7 @@ func (r *polyResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 		resp.Diagnostics.AddError(r.title("ReadResource failed"), r.rpcErr(c, err, dl))
 		return
 	}
-	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
+	addDiagnostics(&resp.Diagnostics, r.def.typ, out.GetDiagnostics())
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -131,7 +131,7 @@ func (r *polyResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		resp.Diagnostics.AddError(r.title("UpdateResource failed"), r.rpcErr(c, err, dl))
 		return
 	}
-	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
+	addDiagnostics(&resp.Diagnostics, r.def.typ, out.GetDiagnostics())
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -163,7 +163,7 @@ func (r *polyResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		resp.Diagnostics.AddError(r.title("DeleteResource failed"), r.rpcErr(c, err, dl))
 		return
 	}
-	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
+	addDiagnostics(&resp.Diagnostics, r.def.typ, out.GetDiagnostics())
 }
 
 func (r *polyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -182,7 +182,7 @@ func (r *polyResource) ImportState(ctx context.Context, req resource.ImportState
 		resp.Diagnostics.AddError(r.title("ImportResource failed"), rpcError(c, err))
 		return
 	}
-	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
+	addDiagnostics(&resp.Diagnostics, r.def.typ, out.GetDiagnostics())
 	if resp.Diagnostics.HasError() {
 		return
 	}

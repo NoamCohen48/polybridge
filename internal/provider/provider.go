@@ -62,7 +62,7 @@ func (p *polyProvider) Configure(ctx context.Context, req provider.ConfigureRequ
 		resp.Diagnostics.AddError("ConfigureProvider failed", rpcError(c, err))
 		return
 	}
-	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
+	addDiagnostics(&resp.Diagnostics, raw.Type(), out.GetDiagnostics())
 }
 
 func (p *polyProvider) Resources(ctx context.Context) []func() resource.Resource {

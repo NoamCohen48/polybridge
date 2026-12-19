@@ -42,7 +42,7 @@ func (d *polyDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 		resp.Diagnostics.AddError(fmt.Sprintf("ReadDataSource failed (%s)", d.def.name), rpcError(c, err))
 		return
 	}
-	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
+	addDiagnostics(&resp.Diagnostics, d.def.typ, out.GetDiagnostics())
 	if resp.Diagnostics.HasError() {
 		return
 	}

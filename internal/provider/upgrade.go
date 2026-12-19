@@ -51,7 +51,7 @@ func (r *polyResource) upgradeState(ctx context.Context, prior int64, req resour
 		resp.Diagnostics.AddError(title, rpcError(c, err))
 		return
 	}
-	addDiagnostics(&resp.Diagnostics, out.GetDiagnostics())
+	addDiagnostics(&resp.Diagnostics, r.def.typ, out.GetDiagnostics())
 	if resp.Diagnostics.HasError() {
 		return
 	}
