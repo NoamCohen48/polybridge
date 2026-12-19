@@ -57,7 +57,7 @@ type Child struct {
 // fetches its schema.
 func Start(ctx context.Context, m *manifest.Manifest) (*Child, error) {
 	sweepStaleDirs()
-	dir, err := os.MkdirTemp("", fmt.Sprintf("pb-%d-", os.Getpid()))
+	dir, err := os.MkdirTemp("", fmt.Sprintf("%s%d-", dirPrefix, os.Getpid()))
 	if err != nil {
 		return nil, fmt.Errorf("polybridge: creating socket dir: %w", err)
 	}
@@ -119,19 +119,26 @@ func Start(ctx context.Context, m *manifest.Manifest) (*Child, error) {
 	return c, nil
 }
 
+// dirPrefix names the shim's socket dirs: polybridge-sock-<shim pid>-<random>.
+const dirPrefix = "polybridge-sock-"
+
 // sweepStaleDirs removes socket dirs left by shims that were SIGKILLed (which
-// can't clean up). Dirs are named pb-<shim pid>-<random>.
+// can't clean up). It only touches dirs that hold nothing but the socket, so
+// it never deletes anything else that happens to match the name.
 func sweepStaleDirs() {
-	matches, _ := filepath.Glob(filepath.Join(os.TempDir(), "pb-*-*"))
+	matches, _ := filepath.Glob(filepath.Join(os.TempDir(), dirPrefix+"*-*"))
 	for _, d := range matches {
-		parts := strings.SplitN(filepath.Base(d), "-", 3)
-		pid, err := strconv.Atoi(parts[1])
-		if err != nil || pid <= 0 || pid == os.Getpid() {
+		pidText, _, _ := strings.Cut(strings.TrimPrefix(filepath.Base(d), dirPrefix), "-")
+		pid, err := strconv.Atoi(pidText)
+		if err != nil || pid <= 0 || pid == os.Getpid() || processAlive(pid) {
 			continue
 		}
-		if !processAlive(pid) {
-			os.RemoveAll(d)
+		entries, err := os.ReadDir(d)
+		if err != nil || len(entries) > 1 || (len(entries) == 1 && entries[0].Name() != "s.sock") {
+			continue
 		}
+		os.Remove(filepath.Join(d, "s.sock"))
+		os.Remove(d)
 	}
 }
 
@@ -158,28 +165,32 @@ func (c *Child) awaitSocket(ctx context.Context, sock string) error {
 
 // awaitSchema retries GetSchema until the child is listening, exits, or the
 // start timeout passes.
+// One call, waiting for the connection: a provider may take a while to build
+// its schema, and retrying with short deadlines would cancel it every time.
 func (c *Child) awaitSchema(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, c.m.StartTimeout())
 	defer cancel()
-	for {
-		attempt, cancelAttempt := context.WithTimeout(ctx, 500*time.Millisecond)
-		resp, err := c.Client.GetSchema(attempt,
-			&pbv1.GetSchemaRequest{ProtocolVersion: ProtocolVersion},
-			grpc.WaitForReady(true))
-		cancelAttempt()
-		if err == nil {
-			c.Schema = resp
-			return nil
-		}
+	go func() {
 		select {
 		case <-c.exited:
-			return c.exitError("exited before it was ready")
+			cancel()
 		case <-ctx.Done():
-			return fmt.Errorf("polybridge: provider %q did not answer GetSchema within %s on $%s (last error: %v)%s",
-				strings.Join(c.m.Runtime.Command, " "), c.m.StartTimeout(), EnvAddr, err, c.tail.format())
-		case <-time.After(50 * time.Millisecond):
 		}
+	}()
+	resp, err := c.Client.GetSchema(ctx,
+		&pbv1.GetSchemaRequest{ProtocolVersion: ProtocolVersion},
+		grpc.WaitForReady(true))
+	if err == nil {
+		c.Schema = resp
+		return nil
 	}
+	select {
+	case <-c.exited:
+		return c.exitError("exited before it was ready")
+	default:
+	}
+	return fmt.Errorf("polybridge: provider %q did not answer GetSchema within %s on $%s (last error: %v)%s",
+		strings.Join(c.m.Runtime.Command, " "), c.m.StartTimeout(), EnvAddr, err, c.tail.format())
 }
 
 // Exited reports whether the child process has exited, with a descriptive error.
@@ -204,13 +215,22 @@ func (c *Child) Stop() {
 			c.conn.Close()
 		}
 		if c.cmd != nil && c.cmd.Process != nil {
-			signalGroup(c.cmd.Process.Pid, syscall.SIGTERM)
+			// SIGTERM the whole group, give it 3 seconds, then SIGKILL what is
+			// left. The direct child (uv, npx, sh) may exit at once while its own
+			// children are still stopping or ignore SIGTERM, so wait on the group,
+			// not just the child.
+			pid := c.cmd.Process.Pid
+			signalGroup(pid, syscall.SIGTERM)
+			deadline := time.Now().Add(3 * time.Second)
 			select {
 			case <-c.exited:
-			case <-time.After(3 * time.Second):
-				signalGroup(c.cmd.Process.Pid, syscall.SIGKILL)
-				<-c.exited
+			case <-time.After(time.Until(deadline)):
 			}
+			for groupAlive(pid) && time.Now().Before(deadline) {
+				time.Sleep(20 * time.Millisecond)
+			}
+			signalGroup(pid, syscall.SIGKILL) // no-op once the group is gone
+			<-c.exited
 		}
 		os.RemoveAll(c.dir)
 	})

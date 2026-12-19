@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag such as v0.1.0 to publish a GitHub Release with the Linux CLI
-# archives, the Python SDK and example provider distributions, and SHA256SUMS.
+# archives, the Python SDK distributions and SHA256SUMS.
 on:
   push:
     tags: ['v*']
@@ -20,35 +20,36 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.14'
           python-version: '3.12'
-      - name: Check the tag matches the package versions
+      # Only the SDK is versioned with the release. The example providers stay at
+      # 0.1.0, which the e2e scenario pins.
+      - name: Check the tag matches the SDK version
         env:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
-          for f in sdk/python/pyproject.toml examples/hello-python-sdk/pyproject.toml; do
-            got="$(sed -n 's/^version = "\(.*\)"/\1/p' "$f" | head -n 1)"
-            if [[ "$got" != "$version" ]]; then
-              echo "::error file=$f::version is $got but the tag is $TAG"
-              exit 1
-            fi
-          done
+          f=sdk/python/pyproject.toml
+          got="$(sed -n 's/^version = "\(.*\)"/\1/p' "$f" | head -n 1)"
+          if [[ "$got" != "$version" ]]; then
+            echo "::error file=$f::version is $got but the tag is $TAG"
+            exit 1
+          fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Build artifacts
         run: |
           for arch in amd64 arm64; do
             GOOS=linux GOARCH="$arch" make preview-cli PREVIEW_VERSION="$VERSION"
           done
-          make preview-python PREVIEW_VERSION="$VERSION"
+          uv build --no-create-gitignore --out-dir ".build/preview/$VERSION" sdk/python
           cd ".build/preview/$VERSION"
           rm -rf bin
           sha256sum * > SHA256SUMS

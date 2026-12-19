@@ -15,7 +15,9 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"debug/buildinfo"
 	"errors"
 	"flag"
 	"fmt"
@@ -381,10 +383,14 @@ func (c *cmd) install(loc *common, s spec, check, copyBin bool) error {
 		return err
 	}
 	store := addr.StorePath(loc.configDir)
-	if err := os.MkdirAll(filepath.Dir(store), 0o755); err != nil {
+	// Private: env may hold secrets passed with --env.
+	if err := os.MkdirAll(filepath.Dir(store), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(store, data, 0o644); err != nil {
+	if err := os.WriteFile(store, data, 0o600); err != nil {
+		return err
+	}
+	if err := os.Chmod(store, 0o600); err != nil { // WriteFile keeps an existing file's mode
 		return err
 	}
 	if copyBin {
@@ -518,11 +524,28 @@ func (c *common) clearPlugin(addr manifest.Addr) error {
 		return nil
 	}
 	_, storeErr := os.Stat(addr.StorePath(c.configDir))
-	if len(entries) > 1 || entries[0].Name() != filepath.Base(bin) || storeErr != nil {
+	if len(entries) > 1 || entries[0].Name() != filepath.Base(bin) || storeErr != nil || !isShim(bin) {
 		return fmt.Errorf("%s holds a provider that polybridge didn't install; remove it first", dir)
 	}
 	return os.Remove(bin)
 }
+
+// isShim reports whether path is something `add` writes: the launcher script,
+// or (with --copy) a polybridge binary of any version.
+func isShim(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	if string(data) == Launcher {
+		return true
+	}
+	info, err := buildinfo.Read(bytes.NewReader(data))
+	return err == nil && info.Path == shimPackage
+}
+
+// shimPackage is the main package of every polybridge binary.
+const shimPackage = "github.com/NoamCohen48/polybridge/cmd/polybridge"
 
 func copyFile(from, to string) error {
 	in, err := os.Open(from)

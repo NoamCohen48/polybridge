@@ -718,3 +718,17 @@ contract, dev loop, e2e testing, publishing) from per-SDK pages under `sdks/<lan
 guide, reference), and troubleshooting has its own page. A review that ran the tutorial for real found that
 `--cwd` in the dev-loop commands moved provider files into the checkout, so the docs now use
 `uv run --project <checkout>` with no `--cwd`. Release steps moved to `CONTRIBUTING.md`.
+
+### 2026-12-19: code review fixes
+
+One review round over the Go shim and the Python SDK. Fixed: GetSchema is now one call under the start
+timeout (the 500 ms per-attempt deadline failed providers with a slow schema); unknown set elements no longer
+count as duplicates; `Stop` waits for the whole process group, not just the direct child, before SIGKILL;
+stale socket dirs are named `polybridge-sock-*` and only removed when they hold nothing but the socket;
+`add`/`remove` only delete a plugin file that is the launcher or a polybridge binary (checked by Go build
+info); store manifests are `0600` since `env` may hold secrets; a cancelled first start is not cached. SDK: any
+exception in a handler becomes a diagnostic, `NotFound` in `delete` counts as success, `ctx.private = {...}`
+works, sets of collections and fields named like lifecycle methods are rejected at schema time, one explicit
+`required`/`optional` infers the other, timedelta timeouts format exactly, SIGTERM exits within a second.
+Release now checks only the SDK version; all actions are pinned to commit SHAs. Left open: diagnostic paths
+into set elements are converted as list indexes (needs the schema in `toFrameworkPath`).

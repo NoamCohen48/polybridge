@@ -139,11 +139,18 @@ class Field:
         i = self.info
         if self.has_default:
             return False, True, i.computed
-        if i.required is not None or i.optional is not None:
-            return bool(i.required), bool(i.optional), i.computed
-        if i.computed:
-            return False, False, True
-        return (not self.nullable), self.nullable, False
+        req, opt = i.required, i.optional
+        if req is None and opt is None:
+            if i.computed:
+                return False, False, True
+            return (not self.nullable), self.nullable, False
+        # One flag given explicitly: infer the other from it, so attr(required=False)
+        # means optional and attr(optional=False) means required (unless computed).
+        if req is None:
+            req = not opt and not i.computed
+        if opt is None:
+            opt = not req and not i.computed
+        return bool(req), bool(opt), i.computed
 
 
 class SchemaError(TypeError):
@@ -193,6 +200,10 @@ class Model:
                 if name.startswith("_") or get_origin(hint) is ClassVar:
                     continue
                 raw = getattr(cls, name, _MISSING)
+                if any(callable(b.__dict__.get(name)) for b in cls.__mro__[1:]):
+                    raise SchemaError(
+                        f"{cls.__name__}.{name}: the name is taken by the {name}() method; rename the field"
+                    )
                 info = (
                     raw if isinstance(raw, FieldInfo) else FieldInfo(default=None if raw is _MISSING else raw)
                 )
@@ -275,6 +286,8 @@ def wire_type(tp: Any, where: str) -> pb.Type:
                 f"{where}: models are only allowed directly as a field type, "
                 f"list[Model], set[Model] or dict[str, Model], not inside {tp}"
             )
+        if kind == "set" and _collection(elem):
+            raise SchemaError(f"{where}: set elements must be str, int, float, Decimal or bool, not {elem}")
         return pb.Type(**{kind: wire_type(elem, where)})
     if is_model(tp):
         raise SchemaError(f"{where}: nested model {tp.__name__} is only allowed at field level")

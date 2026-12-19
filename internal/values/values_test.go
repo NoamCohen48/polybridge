@@ -258,3 +258,33 @@ func FuzzFromJSON(f *testing.F) {
 		}
 	})
 }
+
+// Two unknown set elements compare equal but are distinct values, e.g.
+// tags = [a.id, b.id] before apply.
+func TestSetWithSeveralUnknownElementsRoundTrips(t *testing.T) {
+	typ := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"s": tftypes.Set{ElementType: tftypes.String}}}
+	v := tftypes.NewValue(typ, map[string]tftypes.Value{
+		"s": tftypes.NewValue(tftypes.Set{ElementType: tftypes.String}, []tftypes.Value{
+			tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+			tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+			tftypes.NewValue(tftypes.String, "x"),
+		}),
+	})
+	data, unknown, err := ToJSON(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := FromJSONWithUnknown(data, typ, unknown); err != nil {
+		t.Fatalf("round trip: %v", err)
+	}
+}
+
+func TestHugeIntegersEncodeQuickly(t *testing.T) {
+	f, _, err := big.ParseFloat("1e5000", 10, 512, big.ToNearestEven)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, ok := encodeNumber(f).(string); !ok || len(s) > 100 {
+		t.Fatalf("encodeNumber(1e5000) = %v", encodeNumber(f))
+	}
+}

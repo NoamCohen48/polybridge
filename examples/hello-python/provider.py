@@ -363,7 +363,7 @@ def exit_when_parent_dies() -> None:
             time.sleep(1)
             try:
                 os.kill(parent, 0)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):  # gone, or the pid was reused
                 os._exit(0)
 
     threading.Thread(target=watch, daemon=True).start()

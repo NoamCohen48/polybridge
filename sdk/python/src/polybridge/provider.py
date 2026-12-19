@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import importlib.metadata
 import inspect
@@ -73,6 +74,9 @@ def _diag(
 # ---------------------------------------------------------------- context
 
 
+_PER_REQUEST = frozenset({"private", "resource_config"})
+
+
 class Context:
     """Passed to every handler.
 
@@ -96,6 +100,9 @@ class Context:
             ) from None
 
     def __setattr__(self, name: str, value: Any) -> None:
+        if name in _PER_REQUEST:
+            object.__setattr__(self, name, value)  # belongs to this call, not shared
+            return
         self._shared[name] = value
 
     def warn(self, summary: str, detail: str = "", attribute: str | PathT | None = None) -> None:
@@ -224,7 +231,8 @@ def _timeouts_of(cls: type[Resource]) -> pb.Timeouts | None:
         if isinstance(d, timedelta):
             if d.total_seconds() <= 0:
                 raise SchemaError(f"{cls.__name__}.__timeouts__.{op} must be positive")
-            d = f"{d.total_seconds():g}s"
+            us = d // timedelta(microseconds=1)  # exact, unlike float seconds with :g
+            d = f"{us // 1_000_000}s" if us % 1_000_000 == 0 else f"{us}us"
         if not isinstance(d, str) or not _DURATION.fullmatch(d):
             raise SchemaError(
                 f"{cls.__name__}.__timeouts__.{op}: {d!r} is not a duration such as '90s', '20m' or '1h30m'"
@@ -386,13 +394,14 @@ class Provider:
         server.start()
         stopped = threading.Event()
 
-        def stop(*_: Any) -> None:
-            server.stop(grace=2)
-            stopped.set()
-
-        signal.signal(signal.SIGTERM, stop)
+        signal.signal(signal.SIGTERM, lambda *_: stopped.set())
         print(f"polybridge: provider {self.name!r} listening on {addr}", file=sys.stderr, flush=True)
         stopped.wait()
+        # Let in-flight calls finish briefly, then exit without joining busy worker
+        # threads: the shim SIGKILLs the process group 3 seconds after SIGTERM.
+        server.stop(grace=1).wait()
+        sys.stderr.flush()
+        os._exit(0)
 
 
 def _doc(cls: type) -> str:
@@ -409,7 +418,7 @@ def _exit_when_parent_dies() -> None:
             time.sleep(1)
             try:
                 os.kill(parent, 0)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):  # gone, or the pid now belongs to someone else
                 os._exit(0)
 
     threading.Thread(target=watch, daemon=True, name="polybridge-parent-watch").start()
@@ -421,8 +430,9 @@ _loop: asyncio.AbstractEventLoop | None = None
 _loop_lock = threading.Lock()
 
 
-def _run(result: Any) -> Any:
-    """Await coroutines on a shared background loop, so async handlers work."""
+def _run(result: Any, timeout: float | None = None) -> Any:
+    """Await coroutines on a shared background loop, so async handlers work.
+    A coroutine still running at the operation's deadline is cancelled."""
     if not inspect.isawaitable(result):
         return result
     global _loop
@@ -430,15 +440,32 @@ def _run(result: Any) -> Any:
         if _loop is None:
             _loop = asyncio.new_event_loop()
             threading.Thread(target=_loop.run_forever, daemon=True, name="polybridge-asyncio").start()
-    return asyncio.run_coroutine_threadsafe(result, _loop).result()  # type: ignore[arg-type]
+    fut = asyncio.run_coroutine_threadsafe(result, _loop)  # type: ignore[arg-type]
+    try:
+        return fut.result(timeout=None if timeout is None else max(timeout, 0))
+    except futures.TimeoutError:
+        fut.cancel()
+        raise
 
 
 def _load_private(ctx: Context, raw: bytes) -> None:
-    object.__setattr__(ctx, "private", json.loads(raw) if raw else {})  # per request, not shared
+    try:
+        ctx.private = json.loads(raw) if raw else {}
+    except ValueError as e:
+        raise ProviderError("Invalid private state", f"The saved private state is not JSON: {e}") from e
 
 
 def _dump_private(ctx: Context) -> bytes:
-    return json.dumps(ctx.private, separators=(",", ":")).encode() if ctx.private else b""
+    if not ctx.private:
+        return b""
+    if not isinstance(ctx.private, dict):
+        raise ProviderError(
+            "Invalid private state", f"ctx.private must be a dict, got {type(ctx.private).__name__}"
+        )
+    try:
+        return json.dumps(ctx.private, separators=(",", ":")).encode()
+    except (TypeError, ValueError) as e:
+        raise ProviderError("Invalid private state", f"ctx.private must be JSON-serialisable: {e}") from e
 
 
 class _Failed(Exception):
@@ -454,7 +481,7 @@ class Servicer(rpc.ProviderServiceServicer):
 
     def _call(self, what: str, fn: Callable[[], Any], ctx: Context) -> Any:
         try:
-            return _run(fn())
+            return _run(fn(), ctx.time_remaining())
         except (ProviderError, NotFound, _Failed):
             raise
         except ValueError_ as e:
@@ -496,6 +523,30 @@ class Servicer(rpc.ProviderServiceServicer):
                 diagnostics=[
                     *ctx._diagnostics,
                     _diag(pb.Diagnostic.SEVERITY_ERROR, e.summary, e.detail, e.attribute),
+                ]
+            )
+        except NotFound:
+            return response_type(
+                diagnostics=[
+                    *ctx._diagnostics,
+                    _diag(
+                        pb.Diagnostic.SEVERITY_ERROR,
+                        f"{what}: object not found",
+                        "NotFound is only meaningful in a resource's read() and delete().",
+                    ),
+                ]
+            )
+        except Exception as e:  # a bug in the SDK or in decoding: report it, don't fail the RPC
+            tb = traceback.format_exc()
+            print(tb, file=sys.stderr, flush=True)
+            return response_type(
+                diagnostics=[
+                    *ctx._diagnostics,
+                    _diag(
+                        pb.Diagnostic.SEVERITY_ERROR,
+                        f"{what} failed: {type(e).__name__}: {e}",
+                        "\n".join(tb.strip().splitlines()[-12:]),
+                    ),
                 ]
             )
         return response_type(diagnostics=ctx._diagnostics, **out)
@@ -589,7 +640,8 @@ class Servicer(rpc.ProviderServiceServicer):
             cls = self._resource(request.type)
             prior = decode(cls, request.prior)
             _load_private(ctx, request.private)
-            self._call(f"{cls.__name__}.delete", lambda: prior.delete(ctx), ctx)
+            with contextlib.suppress(NotFound):  # already gone: that's what delete wanted
+                self._call(f"{cls.__name__}.delete", lambda: prior.delete(ctx), ctx)
             return {}
 
         return self._handle(pb.DeleteResourceResponse, "delete", body, context)
@@ -643,7 +695,7 @@ class Servicer(rpc.ProviderServiceServicer):
             plan = decode(cls, request.proposed, list(request.proposed_unknown))
             prior = None if json.loads(request.prior or b"null") is None else decode(cls, request.prior)
             config = decode(cls, request.config, list(request.config_unknown))
-            object.__setattr__(ctx, "resource_config", config)  # per request, not shared
+            ctx.resource_config = config
             _load_private(ctx, request.private)
             what = f"{cls.__name__}.plan"
             out = self._call(what, lambda: plan.plan(prior, ctx), ctx)  # type: ignore[attr-defined]

@@ -77,6 +77,10 @@ func (b *Bridge) ensure(ctx context.Context) (*child.Child, *builtSchema, error)
 	b.started = true
 	c, err := child.Start(ctx, b.m)
 	if err != nil {
+		if ctx.Err() != nil {
+			b.started = false // this request was cancelled; let the next one try again
+			return nil, nil, err
+		}
 		b.err = err
 		return nil, nil, err
 	}

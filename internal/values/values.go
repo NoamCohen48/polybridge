@@ -118,7 +118,11 @@ func encodeNumber(f *big.Float) any {
 		if i, acc := f.Int64(); acc == big.Exact && i <= maxSafeInt && i >= -maxSafeInt {
 			return json.Number(strconv.FormatInt(i, 10))
 		}
-		return f.Text('f', 0)
+		if f.MantExp(nil) <= 1024 {
+			return f.Text('f', 0)
+		}
+		// Writing out every digit of 1e10000000 takes seconds and megabytes.
+		return f.Text('g', -1)
 	}
 	if f64, acc := f.Float64(); acc == big.Exact && !math.IsInf(f64, 0) {
 		return json.Number(strconv.FormatFloat(f64, 'g', -1, 64))
@@ -293,7 +297,8 @@ func fromGo(x any, typ tftypes.Type, path []*pbv1.Path_Step, marks map[string]bo
 func checkSetUnique(elems []tftypes.Value) error {
 	for i := range elems {
 		for j := i + 1; j < len(elems); j++ {
-			if elems[i].Equal(elems[j]) {
+			// Unknown elements all compare equal, but they are distinct values.
+			if elems[i].IsFullyKnown() && elems[j].IsFullyKnown() && elems[i].Equal(elems[j]) {
 				return fmt.Errorf("set contains duplicate elements (index %d and %d)", i, j)
 			}
 		}

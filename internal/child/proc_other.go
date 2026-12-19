@@ -27,6 +27,11 @@ func signalGroup(pid int, sig syscall.Signal) {
 	_ = syscall.Kill(-pid, sig)
 }
 
+// groupAlive reports whether any process in the group led by pid is left.
+func groupAlive(pid int) bool {
+	return syscall.Kill(-pid, 0) != syscall.ESRCH
+}
+
 func processAlive(pid int) bool {
 	return syscall.Kill(pid, 0) != syscall.ESRCH
 }

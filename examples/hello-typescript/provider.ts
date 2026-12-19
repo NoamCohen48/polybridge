@@ -100,8 +100,25 @@ const handlers: Pick<ProviderServiceHandlers, Handlers> = {
   },
 };
 
+// A handler that throws (say writeFileSync on a missing directory) would reach the user as an opaque
+// gRPC "Unknown error". Report it as a diagnostic instead.
+type Handler = (call: unknown, reply: (error: null, response: object) => void) => void;
+const guarded = Object.fromEntries(
+  Object.entries(handlers).map(([name, handler]) => [
+    name,
+    ((call, reply) => {
+      try {
+        (handler as Handler)(call, reply);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        reply(null, { diagnostics: [{ severity: "SEVERITY_ERROR", summary: `${name} failed`, detail }] });
+      }
+    }) satisfies Handler,
+  ]),
+) as typeof handlers;
+
 const server = new Server();
-server.addService(ProviderService.service, handlers);
+server.addService(ProviderService.service, guarded);
 server.bindAsync(address, ServerCredentials.createInsecure(), (error) => {
   if (error) throw error;
 });
